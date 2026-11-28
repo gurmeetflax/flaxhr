@@ -146,19 +146,33 @@ export default function MyMonthCard({ month }: { month: string }) {
   )
 }
 
+// Compact total for a calendar cell: 8h45, or 8h for a whole hour.
+function workedLabel(min: number | null | undefined): string {
+  if (!min || min <= 0) return ''
+  const total = Math.round(min)
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  return m ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`
+}
+
 function DayCell({ d, active, onClick }: { d: ReportDay; active: boolean; onClick: () => void }) {
   const fill = STATUS_FILL[d.status]
   const code = d.status === 'NE' || d.status === 'FUT' ? '' : d.status
+  const worked = workedLabel(d.workedMin)
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`relative flex h-14 flex-col items-center justify-center rounded-md border text-xs ${
+      className={`relative flex h-16 flex-col items-center justify-center rounded-md border text-xs leading-tight ${
         active ? 'border-primary ring-1 ring-primary' : 'border-border'
       }`}
       style={fill ? { backgroundColor: `#${fill}` } : undefined}
+      aria-label={`${format(parseISO(d.date), 'd MMMM')}${worked ? `, ${worked} worked` : ''}`}
     >
       <span className="text-[11px] text-muted-foreground">{format(parseISO(d.date), 'd')}</span>
+      {worked ? (
+        <span className="text-[10px] font-medium tabular-nums text-foreground/80">{worked}</span>
+      ) : null}
       <span className="font-semibold text-foreground">{code}</span>
       {d.flags.length ? (
         <span className="absolute right-1 top-1 flex gap-0.5">
