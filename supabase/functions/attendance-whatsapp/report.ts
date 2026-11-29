@@ -42,7 +42,7 @@ const word = (w: string) =>
   w === w.toUpperCase() || w === w.toLowerCase() ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w
 const tidy = (s: string) => (s ?? '').trim().split(/\s+/).map(word).join(' ')
 // Strip anything outside WinAnsi so the standard fonts never throw.
-const safe = (s: string) => (s ?? '').replace(/[^\x20-\x7E -ÿ–—‘’“”•·]/g, '')
+const safe = (s: string) => (s ?? '').replace(/[^\x20-\x7E\u00A0-\u00FF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u00B7]/g, '')
 const issueText = (i: RIssue) =>
   i.kind === 'missed' ? i.label : i.kind === 'late' ? `late ${hm(i.minutes ?? 0)}` : `short ${hm(i.minutes ?? 0)}`
 
