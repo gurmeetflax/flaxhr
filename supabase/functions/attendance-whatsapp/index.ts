@@ -5,7 +5,9 @@
 //   {"mode": "streak", "on"?: "2026-11-28"}    3-days-in-a-row alerts, staff + outlet managers
 //                                              (default yesterday)
 //   {"mode": "hr_summary", "from"?: ...}       weekly top irregularities to the HR group
-//                                              (secret WHAPI_HR_ADMIN_GROUP)
+//                                              (H&B - HR ADMIN; WHAPI_HR_ADMIN_GROUP overrides)
+// Schedule (public.attendance_nudges_run via pg_cron): weekly + hr_summary
+// Monday 10:00 IST, streak alerts daily 11:00 IST.
 // Options: "dry_run": true returns the texts only ·
 //          "test_to": "98xxxxxxxx" sends every message to that one number instead
 //          (no bell, no push, nothing recorded) · "limit": n per call (default 12).
@@ -23,8 +25,9 @@ const URL_ = Deno.env.get('SUPABASE_URL')!
 const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const LINK = 'hr.flaxfoods.in/me/regularise'
 const GAP_MS = 8000
-// HR group for the weekly summary (a WhatsApp group id). Unset: test sends only.
-const HR_GROUP = Deno.env.get('WHAPI_HR_ADMIN_GROUP') ?? ''
+// HR group for the weekly summary. Default "H&B - HR ADMIN"; the secret
+// WHAPI_HR_ADMIN_GROUP overrides it.
+const HR_GROUP = Deno.env.get('WHAPI_HR_ADMIN_GROUP') || '120363399550217645@g.us'
 
 const admin = createClient(URL_, KEY, { auth: { persistSession: false } })
 const json = (b: unknown, s = 200) =>
