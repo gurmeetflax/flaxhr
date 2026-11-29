@@ -30,10 +30,11 @@ const GAP_MS = 8000
 // HR group for the weekly summary. Default "H&B - HR ADMIN"; the secret
 // WHAPI_HR_ADMIN_GROUP overrides it.
 const HR_GROUP = Deno.env.get('WHAPI_HR_ADMIN_GROUP') || '120363399550217645@g.us'
-// Weekly review PDF by email (Resend). HR_REPORT_EMAILS: comma-separated.
+// Weekly review PDF by email (Resend). Default hr@flaxitup.com; the secret
+// HR_REPORT_EMAILS (comma-separated) overrides it.
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? ''
 const RESEND_FROM = Deno.env.get('RESEND_FROM') ?? 'Flax HR <hr@flaxfoods.in>'
-const REPORT_TO = (Deno.env.get('HR_REPORT_EMAILS') ?? '')
+const REPORT_TO = (Deno.env.get('HR_REPORT_EMAILS') || 'hr@flaxitup.com')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean)
