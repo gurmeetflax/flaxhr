@@ -18,6 +18,8 @@
 
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { encodeBase64 } from 'jsr:@std/encoding@1/base64'
+import { buildReport, rangeOf, type RStreak } from './report.ts'
 
 const WHAPI = 'https://gate.whapi.cloud'
 const TOKEN = Deno.env.get('WHAPI_TOKEN') ?? ''
@@ -28,6 +30,13 @@ const GAP_MS = 8000
 // HR group for the weekly summary. Default "H&B - HR ADMIN"; the secret
 // WHAPI_HR_ADMIN_GROUP overrides it.
 const HR_GROUP = Deno.env.get('WHAPI_HR_ADMIN_GROUP') || '120363399550217645@g.us'
+// Weekly review PDF by email (Resend). HR_REPORT_EMAILS: comma-separated.
+const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? ''
+const RESEND_FROM = Deno.env.get('RESEND_FROM') ?? 'Flax HR <hr@flaxfoods.in>'
+const REPORT_TO = (Deno.env.get('HR_REPORT_EMAILS') ?? '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean)
 
 const admin = createClient(URL_, KEY, { auth: { persistSession: false } })
 const json = (b: unknown, s = 200) =>
@@ -206,6 +215,66 @@ async function sendText(to: string, body: string) {
   if (!r.ok) throw new Error('Whapi ' + r.status + ': ' + (await r.text()).slice(0, 200))
 }
 
+async function sendDocument(to: string, file: Uint8Array, filename: string, caption: string) {
+  const r = await fetch(WHAPI + '/messages/document', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      to: toChat(to),
+      media: `data:application/pdf;name=${filename};base64,` + encodeBase64(file),
+      filename,
+      caption,
+    }),
+  })
+  if (!r.ok) throw new Error('Whapi ' + r.status + ': ' + (await r.text()).slice(0, 200))
+}
+
+async function sendEmail(to: string[], subject: string, html: string, file: Uint8Array, filename: string) {
+  if (!RESEND_API_KEY) throw new Error('RESEND_API_KEY secret not set')
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + RESEND_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      from: RESEND_FROM,
+      to,
+      subject,
+      html,
+      attachments: [{ filename, content: encodeBase64(file) }],
+    }),
+  })
+  if (!r.ok) throw new Error('Resend ' + r.status + ': ' + (await r.text()).slice(0, 200))
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const emailHtml = (text: string) =>
+  `<div style="font-family:system-ui,sans-serif;font-size:14px;line-height:1.5;color:#14201b">` +
+  esc(text)
+    .replace(/\*([^*\n]+)\*/g, '<b>$1</b>')
+    .replace(/\n/g, '<br>') +
+  `<p style="color:#6b7a73;font-size:12px">The full review is attached as a PDF.</p></div>`
+
+const nowIST = () =>
+  new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date())
+
+// 3-in-a-row alerts for each day of the week (what the daily run sent).
+async function weekStreaks(from: string): Promise<RStreak[]> {
+  const out: RStreak[] = []
+  for (let i = 0; i < 7; i++) {
+    const on = new Date(Date.parse(from + 'T00:00:00Z') + i * 86400000).toISOString().slice(0, 10)
+    const { data } = await admin.rpc('attendance_streak_alerts', { p_on: on })
+    for (const s of ((data as { staff?: StreakRow[] })?.staff ?? []))
+      out.push({ on, full_name: s.full_name, outlet: s.outlet, len: s.len })
+  }
+  return out
+}
+
 async function appNotify(employee: string, user: string | null, title: string, body: string) {
   const data = { url: '/me/history' }
   const { error } = await admin.rpc('attendance_nudge_notify', {
@@ -343,21 +412,49 @@ Deno.serve(async (req) => {
     return await deliver(jobs.slice(0, limit), body, jobs.length)
   }
 
+  // HR: WhatsApp summary + review PDF to the HR group, and the PDF by email.
+  // "pdf_only": true saves the PDF to the private hr-reports bucket and returns
+  // a 1-hour link, sending nothing.
+  // "email_to": ["a@b.c"] emails only those (a test); "test_to" as elsewhere.
   if (body.mode === 'hr_summary') {
     const { data, error } = await admin.rpc('attendance_week_digest', { p_from: body.from ?? null })
     if (error) return json({ ok: false, error: error.message }, 500)
-    const { from, to, staff } = data as { from: string; to: string; staff: WeekRow[] }
+    const { from, to, month, staff } = data as { from: string; to: string; month: string; staff: WeekRow[] }
     const text = hrSummaryText(staff, from, to)
-    if (body.dry_run) return json({ ok: true, dry_run: true, text })
-    const to_ = body.test_to ? String(body.test_to) : HR_GROUP
-    if (!to_) return json({ ok: false, error: 'WHAPI_HR_ADMIN_GROUP secret not set' }, 500)
-    if (!TOKEN) return json({ ok: false, error: 'WHAPI_TOKEN secret not set' }, 500)
-    try {
-      await sendText(to_, text)
-    } catch (e) {
-      return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 502)
+    const pdf = await buildReport({ from, to, month, staff, streaks: await weekStreaks(from), generated: nowIST() })
+    const filename = `attendance-review-${from}.pdf`
+    if (body.pdf_only) {
+      // Private bucket; a 1-hour signed link to look at it.
+      const path = `attendance/${filename.replace('.pdf', '')}-${Date.now()}.pdf`
+      const up = await admin.storage.from('hr-reports').upload(path, pdf, { contentType: 'application/pdf' })
+      if (up.error) return json({ ok: false, error: up.error.message }, 500)
+      const { data: s } = await admin.storage.from('hr-reports').createSignedUrl(path, 3600)
+      return json({ ok: true, filename, url: s?.signedUrl, bytes: pdf.length })
     }
-    return json({ ok: true, sent_to: body.test_to ? 'test' : 'hr_group' })
+    if (body.dry_run) return json({ ok: true, dry_run: true, text, pdf_bytes: pdf.length })
+
+    const result: Record<string, unknown> = { ok: true }
+    const emails = Array.isArray(body.email_to) ? (body.email_to as string[]) : body.test_to ? [] : REPORT_TO
+    const chat = body.email_to && !body.test_to ? null : body.test_to ? String(body.test_to) : HR_GROUP
+    if (chat) {
+      if (!TOKEN) return json({ ok: false, error: 'WHAPI_TOKEN secret not set' }, 500)
+      try {
+        await sendText(chat, text)
+        await sendDocument(chat, pdf, filename, `Attendance review ${rangeOf(from, to)}: full list`)
+        result.whatsapp = body.test_to ? 'test' : 'hr_group'
+      } catch (e) {
+        result.whatsapp_error = e instanceof Error ? e.message : String(e)
+      }
+    }
+    if (emails.length) {
+      try {
+        await sendEmail(emails, `Attendance review · ${rangeOf(from, to)}`, emailHtml(text), pdf, filename)
+        result.emailed = emails.length
+      } catch (e) {
+        result.email_error = e instanceof Error ? e.message : String(e)
+      }
+    }
+    return json(result, result.whatsapp_error || result.email_error ? 502 : 200)
   }
 
   return json({ ok: false, error: 'mode must be "weekly", "streak" or "hr_summary"' }, 400)
