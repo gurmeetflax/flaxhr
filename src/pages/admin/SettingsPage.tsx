@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   ShieldCheck,
+  Smartphone,
   Trash2,
 } from 'lucide-react'
 import { useCities, useUpsertCity } from '@/lib/cities'
@@ -33,6 +34,7 @@ export default function SettingsPage() {
       <PageHeader title="Settings" description="App-wide toggles and master lists." />
       <div className="flex flex-col gap-4">
         <SelfieRequiredCard />
+        <AppOnlyCard />
         <PunchAccuracyCard />
         <HrRegularisationCard />
         <NotificationEmailCard />
@@ -81,6 +83,41 @@ function HrRegularisationCard() {
           disabled={isLoading || setting.isPending}
           onChange={onToggle}
           ariaLabel="Toggle HR regularisation approval"
+        />
+      </CardContent>
+    </Card>
+  )
+}
+
+function AppOnlyCard() {
+  const { data: blocked = false, isLoading } = useAppSetting<boolean>('desktop_login_blocked', false)
+  const setting = useSetAppSetting()
+  const onToggle = async (next: boolean) => {
+    try {
+      await setting.mutateAsync({ key: 'desktop_login_blocked', value: next })
+      toast.success(next ? 'Staff can no longer use a computer' : 'Staff can use a computer again')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not save')
+    }
+  }
+  return (
+    <Card>
+      <CardContent className="flex items-start gap-4 p-6">
+        <span className="grid h-10 w-10 place-items-center rounded-lg bg-primary/10 text-primary">
+          <Smartphone className="h-5 w-5" />
+        </span>
+        <div className="flex-1">
+          <CardTitle>Block computer browsers for staff</CardTitle>
+          <CardDescription className="mt-1">
+            When on, staff can open their area only on a phone or tablet (browser or app). On a computer they
+            see a "Please use your phone" screen. Admin and HR keep using computers for the admin side.
+          </CardDescription>
+        </div>
+        <Toggle
+          checked={!!blocked}
+          disabled={isLoading || setting.isPending}
+          onChange={onToggle}
+          ariaLabel="Toggle computer browser block"
         />
       </CardContent>
     </Card>
