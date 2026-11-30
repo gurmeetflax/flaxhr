@@ -90,72 +90,35 @@ function HrRegularisationCard() {
 }
 
 function AppOnlyCard() {
-  const { data: blocked = false, isLoading } = useAppSetting<boolean>('browser_login_blocked', false)
-  const { data: url = '', isLoading: urlLoading } = useAppSetting<string>('android_app_url', '')
+  const { data: blocked = false, isLoading } = useAppSetting<boolean>('desktop_login_blocked', false)
   const setting = useSetAppSetting()
-  const [draft, setDraft] = useState<string | null>(null)
-  const link = draft ?? url ?? ''
-
-  const saveLink = async () => {
-    const v = link.trim()
-    if (v && !/^https:\/\//i.test(v)) {
-      toast.error('Paste the full download link, starting with https://')
-      return
-    }
-    try {
-      await setting.mutateAsync({ key: 'android_app_url', value: v })
-      setDraft(null)
-      toast.success('App download link saved')
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not save')
-    }
-  }
   const onToggle = async (next: boolean) => {
-    if (next && !url) {
-      toast.error('Save the app download link first, so staff can install the app.')
-      return
-    }
     try {
-      await setting.mutateAsync({ key: 'browser_login_blocked', value: next })
-      toast.success(next ? 'Staff can now only use the app' : 'Staff can use the browser again')
+      await setting.mutateAsync({ key: 'desktop_login_blocked', value: next })
+      toast.success(next ? 'Staff can no longer use a computer' : 'Staff can use a computer again')
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not save')
     }
   }
-
   return (
     <Card>
-      <CardContent className="flex flex-col gap-3 p-6">
-        <div className="flex items-start gap-4">
-          <span className="grid h-10 w-10 place-items-center rounded-lg bg-primary/10 text-primary">
-            <Smartphone className="h-5 w-5" />
-          </span>
-          <div className="flex-1">
-            <CardTitle>App-only login for staff</CardTitle>
-            <CardDescription className="mt-1">
-              When on, staff who open hr.flaxfoods.in in a browser see a "Please use the Flax HR app" screen
-              with the download link instead of the staff area. Admin and HR keep the browser; iPhones are let
-              through until there is an iPhone app.
-            </CardDescription>
-          </div>
-          <Toggle
-            checked={!!blocked}
-            disabled={isLoading || setting.isPending}
-            onChange={onToggle}
-            ariaLabel="Toggle app-only login"
-          />
+      <CardContent className="flex items-start gap-4 p-6">
+        <span className="grid h-10 w-10 place-items-center rounded-lg bg-primary/10 text-primary">
+          <Smartphone className="h-5 w-5" />
+        </span>
+        <div className="flex-1">
+          <CardTitle>Block computer browsers for staff</CardTitle>
+          <CardDescription className="mt-1">
+            When on, staff can open their area only on a phone or tablet (browser or app). On a computer they
+            see a "Please use your phone" screen. Admin and HR keep using computers for the admin side.
+          </CardDescription>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <Input
-            placeholder="App download link (https://…)"
-            value={link}
-            disabled={urlLoading}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <Button size="sm" variant="outline" onClick={saveLink} loading={setting.isPending} disabled={draft === null}>
-            Save link
-          </Button>
-        </div>
+        <Toggle
+          checked={!!blocked}
+          disabled={isLoading || setting.isPending}
+          onChange={onToggle}
+          ariaLabel="Toggle computer browser block"
+        />
       </CardContent>
     </Card>
   )

@@ -1,25 +1,35 @@
-import { Download, LogOut, Smartphone } from 'lucide-react'
+import { LogOut, Smartphone } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { useAppSetting } from '@/lib/appSettings'
 import { useAuth, useHasRole } from '@/lib/auth'
 import { IS_NATIVE } from '@/lib/native'
 
-// Staff must use the Flax HR app: in a browser the staff area shows this
-// screen instead (Admin → Settings → "App-only login for staff"). Admin and HR
-// keep the browser for the admin side. iPhones are let through until there is
-// an iPhone app. This is a front-door rule, not a security boundary; selfies
-// on every punch are what prove who punched.
-const IS_IOS = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent)
+// Staff punch from their phone (browser or app), never from a computer:
+// with "Block computer browsers for staff" on (Admin → Settings), the staff
+// area on a computer shows this screen instead. Admin and HR keep their
+// computers for the admin side.
+//
+// A phone in Chrome's "Desktop site" mode reports itself as a Linux PC, so
+// the user agent alone isn't trusted: a touchscreen no bigger than a tablet
+// also counts as a phone. This is a front-door rule; the selfie on every
+// punch is what proves who punched.
+function isPhoneOrTablet(): boolean {
+  if (typeof navigator === 'undefined') return true
+  const ua = navigator.userAgent
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true
+  const touch = (navigator.maxTouchPoints ?? 0) > 0
+  const shortSide = Math.min(window.screen?.width ?? 0, window.screen?.height ?? 0)
+  return touch && shortSide > 0 && shortSide <= 1100
+}
 
 export function useBrowserBlocked(): boolean {
   const isStaffOnly = !useHasRole(['admin', 'hr'])
-  const { data: blocked = false } = useAppSetting<boolean>('browser_login_blocked', false)
-  return !IS_NATIVE && !IS_IOS && isStaffOnly && !!blocked
+  const { data: blocked = false } = useAppSetting<boolean>('desktop_login_blocked', false)
+  return !IS_NATIVE && isStaffOnly && !!blocked && !isPhoneOrTablet()
 }
 
 export default function BrowserBlock() {
-  const { data: url = '' } = useAppSetting<string>('android_app_url', '')
   const { signOut } = useAuth()
   const navigate = useNavigate()
   return (
@@ -28,27 +38,15 @@ export default function BrowserBlock() {
         <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-primary/15 text-primary">
           <Smartphone className="h-7 w-7" />
         </span>
-        <h1 className="mt-4 text-xl font-semibold">Please use the Flax HR app</h1>
+        <h1 className="mt-4 text-xl font-semibold">Please use your phone</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Punching in, attendance and payslips now work only in the Flax HR app on your phone, with a selfie
-          on every punch. Install the app and log in with the same phone number and password.
-        </p>
-        {url ? (
-          <a href={url} target="_blank" rel="noreferrer" className="mt-5 block">
-            <Button className="w-full">
-              <Download className="h-4 w-4" /> Download the Flax HR app
-            </Button>
-          </a>
-        ) : (
-          <p className="mt-5 rounded-lg bg-muted/50 p-3 text-sm">Ask your manager or HR for the app.</p>
-        )}
-        <p className="mt-3 text-xs text-muted-foreground">
-          If your phone asks, allow installing apps from this source, then open the downloaded file.
+          Punching in and your attendance work only on your own phone, with a selfie on every punch. Open
+          hr.flaxfoods.in on your phone and log in with the same phone number and password.
         </p>
         <Button
           variant="ghost"
           size="sm"
-          className="mt-4"
+          className="mt-5"
           onClick={async () => {
             await signOut()
             navigate('/login', { replace: true })
