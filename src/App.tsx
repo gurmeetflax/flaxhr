@@ -102,6 +102,7 @@ import TrainingModulePage from '@/pages/me/TrainingModulePage'
 import TrainingPage from '@/pages/admin/TrainingPage'
 import TrainingModuleEditor from '@/pages/admin/TrainingModuleEditor'
 import TrainingSplash from '@/components/training/TrainingSplash'
+import NotificationPrompt from '@/components/NotificationPrompt'
 
 // Admin menu, grouped. Sales, Petpooja, PIPs and Field visits are hidden while
 // they have (almost) no data; their pages still work by URL.
@@ -227,6 +228,7 @@ function EmployeeShell() {
     <>
       <AppShell nav={nav} title="Employee" />
       <TrainingSplash />
+      <NotificationPrompt />
     </>
   )
 }
