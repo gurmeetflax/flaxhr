@@ -48,3 +48,34 @@ export async function registerPushIfPossible(): Promise<void> {
     PushNotifications.register().catch(() => resolve())
   })
 }
+
+export type PushPermission = 'granted' | 'denied' | 'prompt' | 'unsupported'
+
+// Where push stands on this device. Browsers (hr.flaxfoods.in in Chrome) get
+// 'unsupported': push only works in the installed app.
+export async function getPushPermission(): Promise<PushPermission> {
+  if (!IS_NATIVE || (NATIVE_PLATFORM !== 'android' && NATIVE_PLATFORM !== 'ios')) return 'unsupported'
+  try {
+    const p = await PushNotifications.checkPermissions()
+    if (p.receive === 'granted') return 'granted'
+    if (p.receive === 'denied') return 'denied'
+    return 'prompt'
+  } catch {
+    return 'unsupported'
+  }
+}
+
+// Ask (again) and register the device. Android only shows its dialog while
+// the person hasn't blocked notifications; after that it must be switched on
+// in the phone's settings, and this returns 'denied'.
+export async function enablePush(): Promise<PushPermission> {
+  const now = await getPushPermission()
+  if (now === 'unsupported' || now === 'denied') return now
+  if (now === 'prompt') {
+    const req = await PushNotifications.requestPermissions().catch(() => null)
+    if (req?.receive !== 'granted') return req?.receive === 'denied' ? 'denied' : 'prompt'
+  }
+  registered = false
+  await registerPushIfPossible()
+  return 'granted'
+}
