@@ -37,6 +37,8 @@ export default defineConfig({
         // Excel export library is admin-only and loaded on demand; don't
         // make every phone download it on install.
         globIgnores: ['**/exceljs*.js'],
+        // Web Push handler for staff using the site in their phone's browser.
+        importScripts: ['/push-sw.js'],
         // Never cache Supabase API or auth — punch must always hit the network.
         navigateFallbackDenylist: [/^\/api/, /^\/auth/],
         runtimeCaching: [
