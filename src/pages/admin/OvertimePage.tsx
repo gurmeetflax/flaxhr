@@ -150,9 +150,9 @@ export default function OvertimePage() {
         <CardContent className="p-6">
           <CardTitle>How this is calculated</CardTitle>
           <CardDescription className="mt-2 text-xs">
-            Regular shift = 9 hrs. Grace = 1 hr. Anything beyond 10 hrs on a work day is overtime.
-            Hourly rate = monthly_salary ÷ (working_days × regular_hours) — defaults 26 × 9 = 234 hrs/month.
-            All values editable in <span className="font-mono">core.app_settings.overtime_settings</span>.
+            Regular shift = 9 hrs. Grace = 1 hr. Every minute beyond 10 hrs on a worked day is overtime
+            (field staff excluded). Hourly rate = monthly salary ÷ days in the month ÷ 9, exactly as payroll
+            pays it, so these amounts match the payslip.
           </CardDescription>
         </CardContent>
       </Card>

@@ -21,7 +21,7 @@ export default function MyOvertimePage() {
     <>
       <PageHeader
         title="My overtime"
-        description="Regular shift 9 hrs · 1 hr grace · anything more counts as OT."
+        description="Regular shift 9 hrs · 1 hr grace · every minute after that is OT, paid at salary ÷ days in the month ÷ 9 per hour (same as your payslip)."
       />
 
       <div className="mb-4 max-w-xs">

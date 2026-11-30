@@ -1,6 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 
+// Overtime, exactly as payroll pays it: minutes from core.attendance_days
+// (worked days only, every minute after 10 hours: 9h shift + 1h grace) at
+// monthly salary ÷ days in the month ÷ 9 per hour.
+
 export interface OvertimeMonthlyRow {
   employee_id: string
   employee_code: string
@@ -17,79 +21,64 @@ export interface OvertimeMonthlyRow {
   ot_amount_total: number
 }
 
+export interface MyOvertimeMonth {
+  period_month: string
+  worked_hours_total: number
+  ot_minutes_total: number
+  ot_hours_total: number
+  ot_days: number
+  hourly_rate: number
+  ot_amount_total: number
+}
+
 export interface OvertimeDailyRow {
-  employee_id: string
-  employee_code: string
-  employee_name: string
-  outlet_id: string | null
-  outlet_name: string | null
   work_date: string
+  outlet_name: string | null
   worked_minutes: number
   worked_hours: number
   ot_minutes: number
   ot_hours: number
-  monthly_salary: number | null
   hourly_rate: number
   ot_amount: number
 }
+
+const num = (v: unknown) => Number(v ?? 0)
 
 export function useOvertimeMonthly(periodMonth: string, outletId?: string | null) {
   return useQuery<OvertimeMonthlyRow[]>({
     queryKey: ['overtime-monthly', periodMonth, outletId ?? 'all'],
     staleTime: 30_000,
     queryFn: async () => {
-      let q = supabase
-        .from('v_overtime_monthly')
-        .select(
-          'employee_id, employee_code, employee_name, outlet_id, outlet_name, period_month, worked_minutes_total, worked_hours_total, ot_minutes_total, ot_hours_total, ot_days, hourly_rate, ot_amount_total',
-        )
-        .eq('period_month', periodMonth)
-        .order('ot_hours_total', { ascending: false })
-      if (outletId) q = q.eq('outlet_id', outletId)
-      const { data, error } = await q
+      const { data, error } = await supabase.rpc('overtime_month', {
+        p_month: periodMonth,
+        p_outlet: outletId || null,
+      })
       if (error) throw error
-      return (data ?? []).map((r) => ({
+      return ((data ?? []) as OvertimeMonthlyRow[]).map((r) => ({
         ...r,
-        worked_hours_total: Number(r.worked_hours_total ?? 0),
-        ot_hours_total: Number(r.ot_hours_total ?? 0),
-        hourly_rate: Number(r.hourly_rate ?? 0),
-        ot_amount_total: Number(r.ot_amount_total ?? 0),
-      })) as OvertimeMonthlyRow[]
-    },
-  })
-}
-
-export function useOvertimeDailyForEmployee(employeeId: string | undefined, periodMonth: string) {
-  return useQuery<OvertimeDailyRow[]>({
-    queryKey: ['overtime-daily', employeeId, periodMonth],
-    enabled: !!employeeId,
-    staleTime: 30_000,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('v_overtime_daily')
-        .select('*')
-        .eq('employee_id', employeeId!)
-        .gte('work_date', periodMonth)
-        .lt('work_date', endOfMonthISO(periodMonth))
-        .order('work_date')
-      if (error) throw error
-      return (data ?? []) as OvertimeDailyRow[]
+        worked_hours_total: num(r.worked_hours_total),
+        ot_hours_total: num(r.ot_hours_total),
+        hourly_rate: num(r.hourly_rate),
+        ot_amount_total: num(r.ot_amount_total),
+      }))
     },
   })
 }
 
 export function useMyOvertimeMonthly() {
-  return useQuery<OvertimeMonthlyRow[]>({
+  return useQuery<MyOvertimeMonth[]>({
     queryKey: ['my-overtime-monthly'],
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('v_my_overtime_monthly')
-        .select('*')
-        .order('period_month', { ascending: false })
-        .limit(24)
+      const { data, error } = await supabase.rpc('my_overtime_months', { p_months: 24 })
       if (error) throw error
-      return (data ?? []) as OvertimeMonthlyRow[]
+      return ((data ?? []) as MyOvertimeMonth[]).map((r) => ({
+        ...r,
+        worked_hours_total: num(r.worked_hours_total),
+        ot_hours_total: num(r.ot_hours_total),
+        hourly_rate: num(r.hourly_rate),
+        ot_amount_total: num(r.ot_amount_total),
+      }))
     },
   })
 }
@@ -99,21 +88,15 @@ export function useMyOvertimeDaily(periodMonth: string) {
     queryKey: ['my-overtime-daily', periodMonth],
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('v_my_overtime_daily')
-        .select('*')
-        .gte('work_date', periodMonth)
-        .lt('work_date', endOfMonthISO(periodMonth))
-        .order('work_date')
+      const { data, error } = await supabase.rpc('my_overtime_days', { p_month: periodMonth })
       if (error) throw error
-      return (data ?? []) as OvertimeDailyRow[]
+      return ((data ?? []) as OvertimeDailyRow[]).map((r) => ({
+        ...r,
+        worked_hours: num(r.worked_hours),
+        ot_hours: num(r.ot_hours),
+        hourly_rate: num(r.hourly_rate),
+        ot_amount: num(r.ot_amount),
+      }))
     },
   })
-}
-
-function endOfMonthISO(startOfMonth: string): string {
-  // startOfMonth = 'YYYY-MM-01' → returns first day of NEXT month
-  const d = new Date(startOfMonth + 'T00:00:00Z')
-  d.setUTCMonth(d.getUTCMonth() + 1)
-  return d.toISOString().slice(0, 10)
 }
