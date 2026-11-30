@@ -25,7 +25,6 @@ import {
   TrendingDown,
   Users,
   Wallet,
-  Briefcase,
   UserPlus,
   FileSignature,
   GraduationCap,
@@ -104,8 +103,8 @@ import TrainingPage from '@/pages/admin/TrainingPage'
 import TrainingModuleEditor from '@/pages/admin/TrainingModuleEditor'
 import TrainingSplash from '@/components/training/TrainingSplash'
 
-// Admin menu, grouped. Sales and Petpooja are hidden while they have no data
-// (their pages still work by URL).
+// Admin menu, grouped. Sales, Petpooja, PIPs and Field visits are hidden while
+// they have (almost) no data; their pages still work by URL.
 const adminNav: NavEntry[] = [
   { to: '/admin', label: 'Overview', icon: Home },
   { to: '/admin/announcements', label: 'Announcements', icon: Megaphone },
@@ -128,7 +127,6 @@ const adminNav: NavEntry[] = [
       { to: '/admin/regularisations', label: 'Regularisations', icon: CheckSquare },
       { to: '/admin/roster', label: 'Roster', icon: CalendarRange },
       { to: '/admin/shifts', label: 'Shifts', icon: Clock },
-      { to: '/admin/field-visits', label: 'Field visits', icon: Briefcase },
     ],
   },
   {
@@ -156,7 +154,6 @@ const adminNav: NavEntry[] = [
     items: [
       { to: '/admin/training', label: 'Training', icon: GraduationCap },
       { to: '/admin/evaluations', label: 'Evaluations', icon: ClipboardCheck },
-      { to: '/admin/pips', label: 'PIPs', icon: TrendingDown },
       { to: '/admin/cards', label: 'Cards', icon: ShieldAlert },
       { to: '/admin/grievances', label: 'Grievances', icon: ShieldAlert },
     ],
