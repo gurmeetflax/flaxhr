@@ -124,6 +124,12 @@ function friendly(error: { message: string }): Error {
   if (error.message.includes('DAY_ALREADY_REQUESTED')) {
     return new Error('You have already asked for a week off or leave on that day.')
   }
+  if (error.message.includes('PUNCH_EXISTS')) {
+    return new Error('That punch is already recorded for this day. Only add a punch you actually missed.')
+  }
+  if (error.message.includes('PUNCH_ALREADY_REQUESTED')) {
+    return new Error('You have already asked for this punch on that day.')
+  }
   return new Error(error.message)
 }
 

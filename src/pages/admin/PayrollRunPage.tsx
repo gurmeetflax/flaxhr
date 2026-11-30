@@ -130,7 +130,7 @@ export default function PayrollRunPage() {
                     <th className="px-3 py-2.5">Prorated</th>
                     <th
                       className="px-3 py-2.5"
-                      title="Whole hours beyond 10h (9h shift + 1h grace), at salary / days / 9 per hour"
+                      title="Every minute beyond 10h (9h shift + 1h grace), at salary / days / 9 per hour"
                     >
                       OT
                     </th>
