@@ -1,6 +1,6 @@
 import { useState, type ComponentType, type ReactNode } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { Leaf, LogOut, Menu, X } from 'lucide-react'
+import { matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { ChevronDown, Leaf, LogOut, Menu, X } from 'lucide-react'
 import { useAuth, useMyEmployee, useMyRoles } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/Button'
@@ -12,7 +12,17 @@ export interface NavItem {
   icon: ComponentType<{ className?: string }>
 }
 
-export default function AppShell({ nav, title }: { nav: NavItem[]; title: string }) {
+// A titled, collapsible section of the menu (admin). Plain items and groups
+// can be mixed; the employee menu stays a flat list.
+export interface NavGroup {
+  label: string
+  icon: ComponentType<{ className?: string }>
+  items: NavItem[]
+}
+export type NavEntry = NavItem | NavGroup
+const isGroup = (e: NavEntry): e is NavGroup => 'items' in e
+
+export default function AppShell({ nav, title }: { nav: NavEntry[]; title: string }) {
   const { user, signOut } = useAuth()
   const { data: employee } = useMyEmployee()
   const { data: roles = [] } = useMyRoles()
@@ -69,11 +79,32 @@ function Sidebar({
   drawerOpen,
   onNavigate,
 }: {
-  nav: NavItem[]
+  nav: NavEntry[]
   title: string
   drawerOpen: boolean
   onNavigate: () => void
 }) {
+  const { pathname } = useLocation()
+  const hasActive = (g: NavGroup) => g.items.some((i) => matchPath({ path: i.to, end: true }, pathname))
+  // Collapsed groups are remembered per browser; the group holding the
+  // current page is always open.
+  const [closed, setClosed] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('nav-closed') ?? '{}') as Record<string, boolean>
+    } catch {
+      return {}
+    }
+  })
+  const toggle = (label: string) =>
+    setClosed((c) => {
+      const next = { ...c, [label]: !c[label] }
+      try {
+        localStorage.setItem('nav-closed', JSON.stringify(next))
+      } catch {
+        /* storage blocked */
+      }
+      return next
+    })
   return (
     <aside
       className={cn(
@@ -103,27 +134,55 @@ function Sidebar({
         </button>
       </div>
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto overscroll-contain p-3 [scrollbar-width:thin]">
-        {nav.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              cn(
-                'flex items-center gap-3 rounded-md px-3 py-2.5 text-sm leading-tight transition-colors',
-                isActive
-                  ? 'bg-primary/10 text-foreground font-medium'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-              )
-            }
-          >
-            <item.icon className="h-4 w-4 shrink-0" />
-            <span className="truncate">{item.label}</span>
-          </NavLink>
-        ))}
+        {nav.map((entry) => {
+          if (!isGroup(entry)) return <NavRow key={entry.to} item={entry} onNavigate={onNavigate} />
+          const open = hasActive(entry) || !closed[entry.label]
+          return (
+            <div key={entry.label} className="mt-2 first:mt-0">
+              <button
+                type="button"
+                onClick={() => toggle(entry.label)}
+                aria-expanded={open}
+                className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+              >
+                <entry.icon className="h-3.5 w-3.5 shrink-0" />
+                <span className="flex-1 text-left">{entry.label}</span>
+                <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', open ? '' : '-rotate-90')} />
+              </button>
+              {open ? (
+                <div className="mt-0.5 flex flex-col gap-0.5">
+                  {entry.items.map((item) => (
+                    <NavRow key={item.to} item={item} onNavigate={onNavigate} nested />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          )
+        })}
       </nav>
     </aside>
+  )
+}
+
+function NavRow({ item, onNavigate, nested }: { item: NavItem; onNavigate: () => void; nested?: boolean }) {
+  return (
+    <NavLink
+      to={item.to}
+      end
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        cn(
+          'flex items-center gap-3 rounded-md px-3 text-sm leading-tight transition-colors',
+          nested ? 'py-2 pl-5' : 'py-2.5',
+          isActive
+            ? 'bg-primary/10 text-foreground font-medium'
+            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+        )
+      }
+    >
+      <item.icon className="h-4 w-4 shrink-0" />
+      <span className="truncate">{item.label}</span>
+    </NavLink>
   )
 }
 

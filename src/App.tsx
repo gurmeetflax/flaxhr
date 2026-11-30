@@ -32,7 +32,7 @@ import {
 } from 'lucide-react'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import { useHasRole } from '@/lib/auth'
-import AppShell from '@/components/layout/AppShell'
+import AppShell, { type NavEntry } from '@/components/layout/AppShell'
 import LoginPage from '@/pages/LoginPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import ForbiddenPage from '@/pages/ForbiddenPage'
@@ -104,36 +104,72 @@ import TrainingPage from '@/pages/admin/TrainingPage'
 import TrainingModuleEditor from '@/pages/admin/TrainingModuleEditor'
 import TrainingSplash from '@/components/training/TrainingSplash'
 
-const adminNav = [
+// Admin menu, grouped. Sales and Petpooja are hidden while they have no data
+// (their pages still work by URL).
+const adminNav: NavEntry[] = [
   { to: '/admin', label: 'Overview', icon: Home },
   { to: '/admin/announcements', label: 'Announcements', icon: Megaphone },
-  { to: '/admin/outlets', label: 'Outlets', icon: Store },
-  { to: '/admin/employees', label: 'Employees', icon: Users },
-  { to: '/admin/hiring', label: 'Hiring', icon: UserPlus },
-  { to: '/admin/documents', label: 'Documents', icon: FileSignature },
-  { to: '/admin/attendance', label: 'Attendance', icon: ClipboardList },
-  { to: '/admin/field-visits', label: 'Field visits', icon: Briefcase },
-  { to: '/admin/reports', label: 'Reports', icon: FileBarChart },
-  { to: '/admin/regularisations', label: 'Regularisations', icon: CheckSquare },
-  { to: '/admin/shifts', label: 'Shifts', icon: Clock },
-  { to: '/admin/roster', label: 'Roster', icon: CalendarRange },
-  { to: '/admin/leave/approvals', label: 'Leave approvals', icon: Plane },
-  { to: '/admin/leave/balances', label: 'Leave balances', icon: Wallet },
-  { to: '/admin/leave/policies', label: 'Leave policies', icon: ListChecks },
-  { to: '/admin/sales', label: 'Sales', icon: CircleDollarSign },
-  { to: '/admin/settings/petpooja', label: 'Petpooja', icon: SettingsIcon },
-  { to: '/admin/service-charge', label: 'Service charge', icon: CircleDollarSign },
-  { to: '/admin/payroll', label: 'Payroll', icon: Wallet },
-  { to: '/admin/overtime', label: 'Overtime', icon: Clock },
-  { to: '/admin/training', label: 'Training', icon: GraduationCap },
-  { to: '/admin/evaluations', label: 'Evaluations', icon: ClipboardCheck },
-  { to: '/admin/pips', label: 'PIPs', icon: TrendingDown },
-  { to: '/admin/cards', label: 'Cards', icon: ShieldAlert },
-  { to: '/admin/grievances', label: 'Grievances', icon: ShieldAlert },
-  { to: '/admin/fnf', label: 'FnF & clearance', icon: LogOut },
-  { to: '/admin/gift-codes', label: 'Birthday vouchers', icon: Gift },
-  { to: '/admin/signature', label: 'Email signature', icon: PenTool },
-  { to: '/admin/settings', label: 'Settings', icon: SettingsIcon },
+  {
+    label: 'People',
+    icon: Users,
+    items: [
+      { to: '/admin/employees', label: 'Employees', icon: Users },
+      { to: '/admin/hiring', label: 'Hiring', icon: UserPlus },
+      { to: '/admin/documents', label: 'Documents', icon: FileSignature },
+      { to: '/admin/outlets', label: 'Outlets', icon: Store },
+      { to: '/admin/fnf', label: 'FnF & clearance', icon: LogOut },
+    ],
+  },
+  {
+    label: 'Attendance',
+    icon: ClipboardList,
+    items: [
+      { to: '/admin/attendance', label: 'Attendance', icon: ClipboardList },
+      { to: '/admin/regularisations', label: 'Regularisations', icon: CheckSquare },
+      { to: '/admin/roster', label: 'Roster', icon: CalendarRange },
+      { to: '/admin/shifts', label: 'Shifts', icon: Clock },
+      { to: '/admin/field-visits', label: 'Field visits', icon: Briefcase },
+    ],
+  },
+  {
+    label: 'Leave',
+    icon: Plane,
+    items: [
+      { to: '/admin/leave/approvals', label: 'Leave approvals', icon: Plane },
+      { to: '/admin/leave/balances', label: 'Leave balances', icon: Wallet },
+      { to: '/admin/leave/policies', label: 'Leave policies', icon: ListChecks },
+    ],
+  },
+  {
+    label: 'Pay',
+    icon: Wallet,
+    items: [
+      { to: '/admin/payroll', label: 'Payroll', icon: Wallet },
+      { to: '/admin/overtime', label: 'Overtime', icon: Clock },
+      { to: '/admin/service-charge', label: 'Service charge', icon: CircleDollarSign },
+      { to: '/admin/reports', label: 'Reports', icon: FileBarChart },
+    ],
+  },
+  {
+    label: 'Performance',
+    icon: Sparkles,
+    items: [
+      { to: '/admin/training', label: 'Training', icon: GraduationCap },
+      { to: '/admin/evaluations', label: 'Evaluations', icon: ClipboardCheck },
+      { to: '/admin/pips', label: 'PIPs', icon: TrendingDown },
+      { to: '/admin/cards', label: 'Cards', icon: ShieldAlert },
+      { to: '/admin/grievances', label: 'Grievances', icon: ShieldAlert },
+    ],
+  },
+  {
+    label: 'Settings',
+    icon: SettingsIcon,
+    items: [
+      { to: '/admin/gift-codes', label: 'Birthday vouchers', icon: Gift },
+      { to: '/admin/signature', label: 'Email signature', icon: PenTool },
+      { to: '/admin/settings', label: 'Settings', icon: SettingsIcon },
+    ],
+  },
 ]
 
 const employeeNav = [
