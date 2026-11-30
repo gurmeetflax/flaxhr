@@ -20,13 +20,27 @@ import {
 } from '@/lib/attendanceReport'
 
 // The employee's own month, worked out exactly as the monthly attendance
-// report and the payroll run do (core.attendance_days).
-export default function MyMonthCard({ month }: { month: string }) {
+// report and the payroll run do (core.attendance_days). Admin/HR can pass
+// employeeId (+ their outletId, to keep the query small) to see anyone's.
+export default function MyMonthCard({
+  month,
+  employeeId,
+  outletId,
+  title,
+}: {
+  month: string
+  employeeId?: string
+  outletId?: string | null
+  title?: string
+}) {
   const [picked, setPicked] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const q = useQuery({
-    queryKey: ['my-attendance-month', month],
-    queryFn: () => loadMonthReport(month, null, { mine: true }),
+    queryKey: ['my-attendance-month', month, employeeId ?? 'me'],
+    queryFn: () =>
+      employeeId
+        ? loadMonthReport(month, outletId ?? null, { employeeId })
+        : loadMonthReport(month, null, { mine: true }),
   })
   const report = q.data
   const me = report?.employees[0]
@@ -82,9 +96,9 @@ export default function MyMonthCard({ month }: { month: string }) {
       <CardContent className="flex flex-col gap-4 p-6">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <CardTitle>My month</CardTitle>
+            <CardTitle>{title ?? 'My month'}</CardTitle>
             <CardDescription className="mt-1">
-              Worked out the same way as your salary. Tap a day for details.{' '}
+              Worked out the same way as {employeeId ? 'their' : 'your'} salary. Tap a day for details.{' '}
               <Link to="/me/policies" className="underline">
                 See the rules
               </Link>
@@ -131,7 +145,7 @@ export default function MyMonthCard({ month }: { month: string }) {
           </div>
         </div>
 
-        {day ? <DayDetail d={day} /> : null}
+        {day ? <DayDetail d={day} self={!employeeId} /> : null}
 
         <div className="rounded-lg bg-muted/40 p-3 text-sm">
           <div className="mb-1 font-medium">How this month was calculated</div>
@@ -189,7 +203,7 @@ function DayCell({ d, active, onClick }: { d: ReportDay; active: boolean; onClic
   )
 }
 
-function DayDetail({ d }: { d: ReportDay }) {
+function DayDetail({ d, self }: { d: ReportDay; self: boolean }) {
   const rows: [string, string][] = [
     ['Status', STATUS_LABEL[d.status]],
     ...d.pairs.map((p, i): [string, string] => [
@@ -214,7 +228,7 @@ function DayDetail({ d }: { d: ReportDay }) {
           </div>
         ))}
       </dl>
-      {d.status === 'HD' || d.status === 'A' ? (
+      {self && (d.status === 'HD' || d.status === 'A') ? (
         <p className="mt-2 text-xs text-muted-foreground">
           Missed a punch?{' '}
           <Link to="/me/regularise" className="underline">

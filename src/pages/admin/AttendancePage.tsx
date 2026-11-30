@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/Tabs'
 import { useAttendance, getSignedSelfieUrl, type AttendanceRow } from '@/lib/attendance'
 import AppUsagePanel from './AppUsagePanel'
+import AttendanceReviewPanel from './AttendanceReviewPanel'
 
 interface OutletOption {
   id: string
@@ -18,7 +19,7 @@ interface OutletOption {
 }
 
 export default function AttendancePage() {
-  const [tab, setTab] = useState<'punches' | 'usage'>('punches')
+  const [tab, setTab] = useState<'review' | 'punches' | 'usage'>('review')
   const [outletId, setOutletId] = useState('')
   const [type, setType] = useState<'' | 'in' | 'out'>('')
   const [source, setSource] = useState<'' | 'self' | 'regularised'>('')
@@ -61,14 +62,16 @@ export default function AttendancePage() {
       <PageHeader
         title="Attendance"
         description={
-          tab === 'usage'
-            ? "Who's punching in the app"
-            : isLoading
+          tab === 'review'
+            ? 'Who had punch issues, and what it costs them'
+            : tab === 'usage'
+              ? "Who's punching in the app"
+              : isLoading
               ? 'Loading…'
               : `${filtered.length} punches`
         }
         actions={
-          tab === 'usage' ? null : (
+          tab !== 'punches' ? null : (
             <Button
               size="sm"
               variant="outline"
@@ -81,14 +84,17 @@ export default function AttendancePage() {
         }
       />
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as 'punches' | 'usage')} className="mb-4">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as 'review' | 'punches' | 'usage')} className="mb-4">
         <TabsList>
+          <TabsTrigger value="review">Review</TabsTrigger>
           <TabsTrigger value="punches">Punches</TabsTrigger>
           <TabsTrigger value="usage">Who's punching</TabsTrigger>
         </TabsList>
       </Tabs>
 
-      {tab === 'usage' ? (
+      {tab === 'review' ? (
+        <AttendanceReviewPanel outlets={outletsQ.data ?? []} />
+      ) : tab === 'usage' ? (
         <AppUsagePanel outlets={outletsQ.data ?? []} />
       ) : (
         <>
