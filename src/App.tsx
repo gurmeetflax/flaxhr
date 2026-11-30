@@ -169,41 +169,60 @@ const adminNav: NavEntry[] = [
   },
 ]
 
-const employeeNav = [
-  { to: '/me', label: 'Punch', icon: Clock },
-  { to: '/me/announcements', label: 'Announcements', icon: Megaphone },
-  { to: '/me/history', label: 'My attendance', icon: History },
-  { to: '/me/regularise', label: 'Regularise', icon: CheckSquare },
-  { to: '/me/roster', label: 'My roster', icon: CalendarDays },
-  { to: '/me/leave', label: 'Leave', icon: Plane },
-  { to: '/me/training', label: 'Training', icon: GraduationCap },
-  { to: '/me/payslips', label: 'Payslips', icon: Receipt },
-  { to: '/me/policies', label: 'Rules & policies', icon: BookOpen },
-  { to: '/me/documents', label: 'Documents', icon: FileSignature },
-  { to: '/me/overtime', label: 'Overtime', icon: Clock },
-  { to: '/me/incentives', label: 'My incentives', icon: CircleDollarSign },
-  { to: '/me/performance', label: 'My performance', icon: Sparkles },
-  { to: '/me/pip', label: 'Performance plan', icon: TrendingDown },
-  { to: '/me/grievances', label: 'Grievances', icon: ShieldAlert },
-  { to: '/me/overview', label: 'My space', icon: Home },
-]
-
-// Managers (area managers) also get the team roster in their own menu,
-// which works inside the phone app too.
-const managerNav = [{ to: '/me/team-roster', label: 'Team roster', icon: CalendarRange }]
+// Staff menu, grouped like the admin one. Punch, Announcements and My space
+// stay on top; managers also get Team roster, and people allowed to see their
+// team's training get Team training.
+function employeeNav(isManager: boolean, teamTraining: boolean): NavEntry[] {
+  return [
+    { to: '/me', label: 'Punch', icon: Clock },
+    { to: '/me/announcements', label: 'Announcements', icon: Megaphone },
+    { to: '/me/overview', label: 'My space', icon: Home },
+    {
+      label: 'Attendance',
+      icon: CalendarDays,
+      items: [
+        { to: '/me/history', label: 'My attendance', icon: History },
+        { to: '/me/regularise', label: 'Regularise', icon: CheckSquare },
+        { to: '/me/roster', label: 'My roster', icon: CalendarDays },
+        ...(isManager ? [{ to: '/me/team-roster', label: 'Team roster', icon: CalendarRange }] : []),
+        { to: '/me/overtime', label: 'Overtime', icon: Clock },
+      ],
+    },
+    {
+      label: 'Leave & pay',
+      icon: Wallet,
+      items: [
+        { to: '/me/leave', label: 'Leave', icon: Plane },
+        { to: '/me/payslips', label: 'Payslips', icon: Receipt },
+        { to: '/me/incentives', label: 'My incentives', icon: CircleDollarSign },
+      ],
+    },
+    {
+      label: 'Growth',
+      icon: GraduationCap,
+      items: [
+        { to: '/me/training', label: 'Training', icon: GraduationCap },
+        ...(teamTraining ? [{ to: '/me/team-training', label: 'Team training', icon: GraduationCap }] : []),
+        { to: '/me/performance', label: 'My performance', icon: Sparkles },
+        { to: '/me/pip', label: 'Performance plan', icon: TrendingDown },
+      ],
+    },
+    {
+      label: 'Help',
+      icon: BookOpen,
+      items: [
+        { to: '/me/policies', label: 'Rules & policies', icon: BookOpen },
+        { to: '/me/documents', label: 'Documents', icon: FileSignature },
+        { to: '/me/grievances', label: 'Grievances', icon: ShieldAlert },
+      ],
+    },
+  ]
+}
 
 function EmployeeShell() {
   const isManager = useHasRole('manager')
   const canViewTraining = useCanViewAll().data === true
-  const teamTraining = canViewTraining
-    ? [{ to: '/me/team-training', label: 'Team training', icon: GraduationCap }]
-    : []
-  const base = isManager ? [...employeeNav.slice(0, 4), ...managerNav, ...employeeNav.slice(4)] : employeeNav
-  const nav = [
-    ...base.slice(0, base.findIndex((n) => n.to === '/me/training') + 1),
-    ...teamTraining,
-    ...base.slice(base.findIndex((n) => n.to === '/me/training') + 1),
-  ]
+  const nav = employeeNav(isManager, canViewTraining)
   return (
     <>
       <AppShell nav={nav} title="Employee" />
