@@ -13,6 +13,7 @@ import {
   History,
   Home,
   ListChecks,
+  Megaphone,
   LogOut,
   Plane,
   Receipt,
@@ -93,6 +94,8 @@ import RegularisePage from '@/pages/me/RegularisePage'
 import MyRosterPage from '@/pages/me/MyRosterPage'
 import LeavePage from '@/pages/me/LeavePage'
 import NotificationsPage from '@/pages/me/NotificationsPage'
+import AnnouncementsPage from '@/pages/me/AnnouncementsPage'
+import AnnouncementsAdminPage from '@/pages/admin/AnnouncementsAdminPage'
 import MyTrainingPage from '@/pages/me/MyTrainingPage'
 import TeamTrainingPage from '@/pages/me/TeamTrainingPage'
 import { useCanViewAll } from '@/lib/training'
@@ -103,6 +106,7 @@ import TrainingSplash from '@/components/training/TrainingSplash'
 
 const adminNav = [
   { to: '/admin', label: 'Overview', icon: Home },
+  { to: '/admin/announcements', label: 'Announcements', icon: Megaphone },
   { to: '/admin/outlets', label: 'Outlets', icon: Store },
   { to: '/admin/employees', label: 'Employees', icon: Users },
   { to: '/admin/hiring', label: 'Hiring', icon: UserPlus },
@@ -134,6 +138,7 @@ const adminNav = [
 
 const employeeNav = [
   { to: '/me', label: 'Punch', icon: Clock },
+  { to: '/me/announcements', label: 'Announcements', icon: Megaphone },
   { to: '/me/history', label: 'My attendance', icon: History },
   { to: '/me/regularise', label: 'Regularise', icon: CheckSquare },
   { to: '/me/roster', label: 'My roster', icon: CalendarDays },
@@ -236,6 +241,7 @@ export default function App() {
         <Route path="/admin/evaluations/runs/:id" element={<EvaluationRunPage />} />
         <Route path="/admin/settings" element={<SettingsPage />} />
         <Route path="/admin/gift-codes" element={<GiftCodesPage />} />
+        <Route path="/admin/announcements" element={<AnnouncementsAdminPage />} />
         <Route path="/admin/signature" element={<SignaturePage />} />
         <Route path="/admin/payroll" element={<PayrollPage />} />
         <Route path="/admin/overtime" element={<OvertimePage />} />
@@ -280,6 +286,7 @@ export default function App() {
         <Route path="/me/pip" element={<MyPipPage />} />
         <Route path="/me/grievances" element={<MyGrievancesPage />} />
         <Route path="/me/notifications" element={<NotificationsPage />} />
+        <Route path="/me/announcements" element={<AnnouncementsPage />} />
         <Route path="/me/training" element={<MyTrainingPage />} />
         <Route path="/me/team-training" element={<TeamTrainingPage />} />
         <Route path="/me/training/:id" element={<TrainingModulePage />} />
