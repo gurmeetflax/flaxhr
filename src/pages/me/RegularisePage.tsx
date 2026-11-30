@@ -1,6 +1,9 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { format } from 'date-fns'
+import { addDays, format } from 'date-fns'
+import { formatInTimeZone } from 'date-fns-tz'
+import { supabase } from '@/lib/supabase'
 import { PageHeader } from '@/components/layout/AppShell'
 import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
@@ -15,7 +18,7 @@ import {
 } from '@/lib/regularisations'
 
 const HINT: Record<RegCategory, string> = {
-  missed_punch: 'Forgot to punch in or out? Add the time you actually came in or left.',
+  missed_punch: 'Forgot to punch in or out? Add only the punch you missed, at the time you actually came in or left.',
   week_off: 'Your weekly off. One a week (Monday to Sunday), up to 4 a month. Paid once approved.',
   sick_leave: 'Off sick for the whole day. Paid leave once approved.',
   casual_leave: 'A personal day off. Unpaid leave once approved.',
@@ -31,38 +34,86 @@ const PLACEHOLDER: Record<RegCategory, string> = {
 export default function RegularisePage() {
   const [category, setCategory] = useState<RegCategory>('missed_punch')
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'))
-  const [time, setTime] = useState(format(new Date(), 'HH:mm'))
-  const [type, setType] = useState<'in' | 'out'>('in')
+  const [inTime, setInTime] = useState('')
+  const [outTime, setOutTime] = useState('')
   const [reason, setReason] = useState('')
 
   const create = useCreateRegularisation()
   const { data: list = [] } = useMyRegularisations()
+  const punch = category === 'missed_punch'
+
+  // What's already recorded that day, so only a missing punch can be asked
+  // for (the database refuses duplicates too).
+  const dayQ = useQuery({
+    queryKey: ['my-day-punches', date],
+    enabled: punch && !!date,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('my_attendance_month', { p_from: date, p_to: date })
+      if (error) throw error
+      const pairs = ((data ?? []) as { pairs: [string | null, string | null][] | null }[]).flatMap((r) => r.pairs ?? [])
+      return {
+        ins: pairs.map((p) => p[0]).filter((x): x is string => !!x),
+        outs: pairs.map((p) => p[1]).filter((x): x is string => !!x),
+      }
+    },
+  })
+  const asked = (t: 'in' | 'out') =>
+    list.some(
+      (r) =>
+        (r.category ?? 'missed_punch') === 'missed_punch' &&
+        r.type === t &&
+        (r.status === 'pending' || r.status === 'approved') &&
+        formatInTimeZone(r.requested_for, 'Asia/Kolkata', 'yyyy-MM-dd') === date,
+    )
+  const clock = (iso: string) => formatInTimeZone(iso, 'Asia/Kolkata', 'h:mm a')
+  const hasIn = (dayQ.data?.ins.length ?? 0) > 0
+  const hasOut = (dayQ.data?.outs.length ?? 0) > 0
+  const inBlocked = hasIn || asked('in')
+  const outBlocked = hasOut || asked('out')
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const punch = category === 'missed_punch'
     try {
-      // A day request only needs the date (sent as midday IST so the date
-      // can't shift with the phone's time zone).
-      const requested_for = punch
-        ? new Date(`${date}T${time}`).toISOString()
-        : new Date(`${date}T12:00:00+05:30`).toISOString()
-      if (punch ? new Date(requested_for).getTime() > Date.now() : date > format(new Date(), 'yyyy-MM-dd')) {
-        toast.error(
-          punch
-            ? 'That time is in the future. Pick the date and time of the punch you missed.'
-            : 'That date is in the future. Regularise a day off after it has happened.',
-        )
+      if (!punch) {
+        // A day request only needs the date (sent as midday IST so the date
+        // can't shift with the phone's time zone).
+        if (date > format(new Date(), 'yyyy-MM-dd')) {
+          toast.error('That date is in the future. Regularise a day off after it has happened.')
+          return
+        }
+        await create.mutateAsync({
+          requested_for: new Date(`${date}T12:00:00+05:30`).toISOString(),
+          type: 'in',
+          category,
+          reason: reason.trim() || REG_CATEGORY_LABEL[category],
+        })
+        toast.success('Regularisation submitted')
+        setReason('')
         return
       }
-      await create.mutateAsync({
-        requested_for,
-        type: punch ? type : 'in',
-        category,
-        reason: reason.trim() || REG_CATEGORY_LABEL[category],
-      })
-      toast.success('Regularisation submitted')
+
+      const wanted: { type: 'in' | 'out'; at: Date }[] = []
+      if (inTime && !inBlocked) wanted.push({ type: 'in', at: new Date(`${date}T${inTime}:00+05:30`) })
+      if (outTime && !outBlocked) {
+        // An out time earlier than the in time is after midnight (night shift).
+        const outDay = inTime && outTime < inTime ? format(addDays(new Date(`${date}T00:00:00`), 1), 'yyyy-MM-dd') : date
+        wanted.push({ type: 'out', at: new Date(`${outDay}T${outTime}:00+05:30`) })
+      }
+      if (!wanted.length) {
+        toast.error('Enter the punch-in or punch-out time you missed.')
+        return
+      }
+      if (wanted.some((w) => w.at.getTime() > Date.now())) {
+        toast.error('That time is in the future. Pick the time of the punch you missed.')
+        return
+      }
+      for (const w of wanted) {
+        await create.mutateAsync({ requested_for: w.at.toISOString(), type: w.type, category, reason: reason.trim() })
+      }
+      toast.success(wanted.length === 2 ? 'Punch in and punch out submitted' : 'Regularisation submitted')
       setReason('')
+      setInTime('')
+      setOutTime('')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Submit failed')
     }
@@ -105,25 +156,41 @@ export default function RegularisePage() {
                     required
                   />
                 </label>
-                {category === 'missed_punch' ? (
-                  <label className="flex flex-col gap-1 text-sm">
-                    Time
-                    <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} required />
-                  </label>
-                ) : null}
               </div>
-              {category === 'missed_punch' ? (
-                <label className="flex flex-col gap-1 text-sm">
-                  Type
-                  <select
-                    className="h-10 rounded-lg border border-border bg-surface px-3 text-sm"
-                    value={type}
-                    onChange={(e) => setType(e.target.value as 'in' | 'out')}
-                  >
-                    <option value="in">Punch in</option>
-                    <option value="out">Punch out</option>
-                  </select>
-                </label>
+              {punch ? (
+                <>
+                  <div className="rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                    {dayQ.isLoading
+                      ? 'Checking your punches for that day…'
+                      : hasIn || hasOut
+                        ? `Already recorded that day: ${[
+                            ...(dayQ.data?.ins ?? []).map((t) => `in ${clock(t)}`),
+                            ...(dayQ.data?.outs ?? []).map((t) => `out ${clock(t)}`),
+                          ].join(', ')}`
+                        : 'No punches recorded that day.'}
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <PunchField
+                      label="Punch-in time"
+                      value={inTime}
+                      onChange={setInTime}
+                      blocked={hasIn ? `Recorded at ${clock(dayQ.data!.ins[0])}` : asked('in') ? 'Already requested' : null}
+                    />
+                    <PunchField
+                      label="Punch-out time"
+                      value={outTime}
+                      onChange={setOutTime}
+                      blocked={hasOut ? `Recorded at ${clock(dayQ.data!.outs[0])}` : asked('out') ? 'Already requested' : null}
+                    />
+                  </div>
+                  {inBlocked && outBlocked ? (
+                    <p className="text-xs text-muted-foreground">
+                      Both punches are already recorded or requested for this day. Nothing to regularise.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Fill in one or both: only the punch you missed.</p>
+                  )}
+                </>
               ) : null}
               <label className="flex flex-col gap-1 text-sm">
                 {category === 'week_off' ? 'Note (optional)' : 'Reason'}
@@ -138,7 +205,10 @@ export default function RegularisePage() {
               <Button
                 type="submit"
                 loading={create.isPending}
-                disabled={category !== 'week_off' && !reason.trim()}
+                disabled={
+                  (category !== 'week_off' && !reason.trim()) ||
+                  (punch && ((inBlocked && outBlocked) || (!(inTime && !inBlocked) && !(outTime && !outBlocked))))
+                }
               >
                 Submit request
               </Button>
@@ -162,6 +232,31 @@ export default function RegularisePage() {
         </Card>
       </div>
     </>
+  )
+}
+
+function PunchField({
+  label,
+  value,
+  onChange,
+  blocked,
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  blocked: string | null
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      {label}
+      {blocked ? (
+        <div className="flex h-10 items-center rounded-lg border border-border bg-muted/40 px-3 text-sm text-muted-foreground">
+          {blocked}
+        </div>
+      ) : (
+        <Input type="time" value={value} onChange={(e) => onChange(e.target.value)} />
+      )}
+    </label>
   )
 }
 
