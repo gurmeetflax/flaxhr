@@ -362,8 +362,22 @@ async function deliver(jobs: Job[], body: Record<string, unknown>, remainingBefo
   )
 }
 
+// Only the server (service role) may run this: verify_jwt also lets the
+// app's public anon key through. The signature is already verified by the
+// platform, so reading the role claim is enough.
+function isService(req: Request): boolean {
+  const t = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+  try {
+    const p = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return p.role === 'service_role'
+  } catch {
+    return false
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ ok: false, error: 'method_not_allowed' }, 405)
+  if (!isService(req)) return json({ ok: false, error: 'forbidden' }, 403)
   let body: Record<string, unknown> = {}
   try {
     body = await req.json()

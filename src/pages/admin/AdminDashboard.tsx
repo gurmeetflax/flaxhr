@@ -29,6 +29,7 @@ import {
   type TodayPunch,
 } from '@/lib/dashboards'
 import { useCities } from '@/lib/cities'
+import UpcomingBirthdaysCard from './UpcomingBirthdaysCard'
 
 interface OutletOption {
   id: string
@@ -199,6 +200,7 @@ export default function AdminDashboard() {
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
+        <UpcomingBirthdaysCard />
         <TeamCard outletId={outletId} />
         <TodayEmployeesCard
           rosterRows={cityFilteredRoster}

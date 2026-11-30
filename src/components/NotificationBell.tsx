@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Bell } from 'lucide-react'
 import {
   useMarkAllRead,
@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 
 export default function NotificationBell({ basePath = '/me' }: { basePath?: string }) {
   const [open, setOpen] = useState(false)
+  const navigate = useNavigate()
   const ref = useRef<HTMLDivElement>(null)
   useNotificationsRealtime()
   const { data: items = [], isLoading } = useMyNotifications(15)
@@ -74,6 +75,12 @@ export default function NotificationBell({ basePath = '/me' }: { basePath?: stri
                     type="button"
                     onClick={() => {
                       if (!n.read_at) markRead.mutate(n.id)
+                      // Open the page the notification is about, if it names one.
+                      const url = typeof n.data?.url === 'string' ? n.data.url : null
+                      if (url && url.startsWith('/')) {
+                        setOpen(false)
+                        navigate(url)
+                      }
                     }}
                     className={cn(
                       'flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-muted/60',
