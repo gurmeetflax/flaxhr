@@ -313,6 +313,7 @@ async function deliver(jobs: Job[], body: Record<string, unknown>, remainingBefo
   const out: Record<string, unknown>[] = []
   if (body.dry_run) return json({ ok: true, dry_run: true, count: jobs.length, messages: jobs })
   if (!TOKEN) return json({ ok: false, error: 'WHAPI_TOKEN secret not set' }, 500)
+  let channelDown: string | null = null
   for (const [i, j] of jobs.entries()) {
     if (i) await sleep(test ? 1500 : GAP_MS)
     try {
@@ -326,9 +327,17 @@ async function deliver(jobs: Job[], body: Record<string, unknown>, remainingBefo
       out.push({ who: j.who, kind: j.kind, sent: true })
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
-      // A number WhatsApp rejects (4xx) won't work next time either: record
-      // it with the error and still drop the bell note, so it isn't retried.
-      if (!test && /^Whapi 4\d\d/.test(msg)) {
+      // The WhatsApp channel itself is down (logged out, unauthorised, rate
+      // limited, Whapi error): stop the whole batch, record nothing and send
+      // no bell note, so the next run retries everyone cleanly.
+      if (/^Whapi (401|403|429|5\d\d)/.test(msg) || !/^Whapi \d/.test(msg)) {
+        channelDown = msg
+        out.push({ who: j.who, kind: j.kind, sent: false, error: msg })
+        break
+      }
+      // This one number is bad (other 4xx): it won't work next time either.
+      // Drop the bell note once and record it, so it isn't retried.
+      if (!test) {
         await appNotify(j.employee_id, j.user_id, j.push.title, j.push.body)
         await admin.rpc('attendance_nudge_mark', {
           p_employee: j.employee_id,
@@ -340,7 +349,17 @@ async function deliver(jobs: Job[], body: Record<string, unknown>, remainingBefo
       out.push({ who: j.who, kind: j.kind, sent: false, error: msg })
     }
   }
-  return json({ ok: true, test: !!test, results: out, remaining: test ? 0 : Math.max(remainingBefore - jobs.length, 0) })
+  const done = out.filter((o) => o.sent || !channelDown).length
+  return json(
+    {
+      ok: !channelDown,
+      test: !!test,
+      channel_error: channelDown,
+      results: out,
+      remaining: test ? 0 : Math.max(remainingBefore - done, 0),
+    },
+    channelDown ? 503 : 200,
+  )
 }
 
 Deno.serve(async (req) => {
