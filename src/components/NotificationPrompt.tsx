@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/Button'
 import { enablePush, getPushPermission, type PushPermission } from '@/lib/push'
 import { IS_NATIVE } from '@/lib/native'
 
-// Keeps asking staff in the phone app to allow notifications until they do:
+// Keeps asking staff (phone app, or Chrome on their phone) to allow
+// notifications until they do:
 // shown on every open and every return to the app, and "Later" only hides it
 // for the rest of the day. Attendance alerts, announcements and birthday
 // wishes arrive even when the app is closed, but only once this is on.
@@ -28,8 +29,12 @@ export default function NotificationPrompt() {
   }, [])
 
   useEffect(() => {
-    if (!IS_NATIVE) return
     check()
+    if (!IS_NATIVE) {
+      const onVis = () => document.visibilityState === 'visible' && check()
+      document.addEventListener('visibilitychange', onVis)
+      return () => document.removeEventListener('visibilitychange', onVis)
+    }
     const sub = CapApp.addListener('appStateChange', (s) => {
       if (s.isActive) check()
     })
@@ -38,7 +43,7 @@ export default function NotificationPrompt() {
     }
   }, [check])
 
-  if (!IS_NATIVE || perm === 'granted' || perm === 'unsupported' || snoozed) return null
+  if (perm === 'granted' || perm === 'unsupported' || snoozed) return null
 
   const later = () => {
     try {
@@ -68,7 +73,13 @@ export default function NotificationPrompt() {
         </span>
         <div className="flex-1 text-sm">
           <div className="font-semibold">Turn on notifications</div>
-          {perm === 'denied' ? (
+          {perm === 'denied' && !IS_NATIVE ? (
+            <p className="text-muted-foreground">
+              Notifications are blocked for this site. In Chrome, tap the <b>lock icon</b> next to the address
+              → <b>Permissions</b> → <b>Notifications</b> → <b>Allow</b>, then reload. You'll get attendance
+              alerts, announcements and birthday wishes even when Chrome is closed.
+            </p>
+          ) : perm === 'denied' ? (
             <p className="text-muted-foreground">
               Notifications are blocked for Flax HR. Open your phone's <b>Settings → Apps → Flax HR →
               Notifications</b> and switch them on, so you get attendance alerts, announcements and
