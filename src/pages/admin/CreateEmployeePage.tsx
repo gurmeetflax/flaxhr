@@ -71,11 +71,40 @@ export default function CreateEmployeePage() {
   )
   const [uniformMonths, setUniformMonths] = useState('')
   const [err, setErr] = useState<string | null>(null)
+  // An ex-employee with the same name/phone/email: offer to bring their old
+  // record back (their phone and login already belong to it).
+  const [rejoin, setRejoin] = useState<{ id: string; code: string; name: string; exit: string | null } | null>(null)
+  const [rejoinDate, setRejoinDate] = useState(new Date().toISOString().slice(0, 10))
+  const [rejoining, setRejoining] = useState(false)
+
+  const doRejoin = async () => {
+    if (!rejoin) return
+    setRejoining(true)
+    try {
+      const { error } = await supabase.rpc('rejoin_employee', { p_employee_id: rejoin.id, p_rejoin_date: rejoinDate })
+      if (error) {
+        throw new Error(
+          error.message.includes('REJOIN_BEFORE_EXIT')
+            ? 'The rejoining date must be after their exit date.'
+            : error.message.includes('ALREADY_ACTIVE')
+              ? 'This employee is already active.'
+              : error.message,
+        )
+      }
+      toast.success(`${rejoin.name} (${rejoin.code}) rejoined. Check their outlet, role and salary.`)
+      navigate(`/admin/employees/${rejoin.id}`, { replace: true })
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not rejoin')
+    } finally {
+      setRejoining(false)
+    }
+  }
   const [busy, setBusy] = useState(false)
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setErr(null)
+    setRejoin(null)
 
     if (!/^[0-9]{6}$/.test(pin)) {
       setErr('PIN must be exactly 6 digits.')
@@ -136,7 +165,7 @@ export default function CreateEmployeePage() {
       const { data: existing, error: lookupErr } = await supabase
         .schema('core' as never)
         .from('employees')
-        .select('id, full_name, phone, personal_email, employee_code')
+        .select('id, full_name, phone, personal_email, employee_code, is_active, exit_date')
         .or(filters.join(','))
         .is('deleted_at', null)
       if (lookupErr) throw lookupErr
@@ -144,6 +173,19 @@ export default function CreateEmployeePage() {
       const dupName = existing?.find(
         (e) => e.full_name?.trim().toLowerCase() === cleanName.toLowerCase(),
       )
+      const former = existing?.find(
+        (e) =>
+          !e.is_active &&
+          (e.full_name?.trim().toLowerCase() === cleanName.toLowerCase() ||
+            (cleanPhone && e.phone === cleanPhone)),
+      )
+      if (former) {
+        setRejoin({ id: former.id, code: former.employee_code, name: former.full_name, exit: former.exit_date })
+        if (hiredOn) setRejoinDate(hiredOn)
+        setErr(null)
+        setBusy(false)
+        return
+      }
       if (dupName) {
         setErr(`An employee named "${cleanName}" already exists (${dupName.employee_code}).`)
         setBusy(false)
@@ -572,6 +614,31 @@ export default function CreateEmployeePage() {
 
             {err ? (
               <p className="sm:col-span-2 text-sm text-destructive">{err}</p>
+            ) : null}
+            {rejoin ? (
+              <div className="sm:col-span-2 rounded-lg border border-primary/40 bg-primary/5 p-4 text-sm">
+                <div className="font-medium">
+                  {rejoin.name} ({rejoin.code}) worked here before
+                  {rejoin.exit ? ` and left on ${rejoin.exit}` : ''}.
+                </div>
+                <p className="mt-1 text-muted-foreground">
+                  Rejoin brings back their old record, with the same employee code, phone number and login, so
+                  you don't create a duplicate. Their previous stint is kept on file. Update outlet, role and
+                  salary on the next screen.
+                </p>
+                <div className="mt-3 flex flex-wrap items-end gap-2">
+                  <label className="flex flex-col gap-1 text-xs">
+                    Rejoining date
+                    <Input type="date" value={rejoinDate} onChange={(e) => setRejoinDate(e.target.value)} />
+                  </label>
+                  <Button type="button" onClick={doRejoin} loading={rejoining}>
+                    Rejoin {rejoin.code}
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => setRejoin(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
             ) : null}
 
             <div className="sm:col-span-2 flex items-center gap-2 pt-2">
