@@ -22,6 +22,7 @@ import LocationPermissionBanner from '@/components/LocationPermissionBanner'
 import { IS_NATIVE } from '@/lib/native'
 import { captureNativeSelfie } from '@/lib/nativeCamera'
 import MeetingCard from './MeetingCard'
+import TeamBirthdaysCard from '@/components/TeamBirthdaysCard'
 
 type Step = 'idle' | 'selfie' | 'review'
 
@@ -429,6 +430,7 @@ export default function PunchPage() {
           </div>
         </div>
       ) : null}
+      <TeamBirthdaysCard />
     </>
   )
 }

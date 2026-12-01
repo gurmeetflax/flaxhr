@@ -97,3 +97,23 @@ export function useUpcomingBirthdays(days = 14) {
     },
   })
 }
+
+// Staff home page: birthdays coming up across the company (no age or year).
+export interface TeamBirthday {
+  employee_id: string
+  full_name: string
+  outlet: string | null
+  birthday: string
+  days_until: number
+}
+export function useTeamBirthdays(days = 7) {
+  return useQuery<TeamBirthday[]>({
+    queryKey: ['team-birthdays', days],
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('team_birthdays', { p_days: days })
+      if (error) throw error
+      return (data ?? []) as TeamBirthday[]
+    },
+  })
+}
