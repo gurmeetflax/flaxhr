@@ -49,7 +49,13 @@ export default function NotificationBell({ basePath = '/me' }: { basePath?: stri
         ) : null}
       </button>
       {open ? (
-        <div className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-lg border border-border bg-surface shadow-lg">
+        // On a phone the bell sits left of the name and Sign out, so a panel
+        // anchored to it ran off the left edge: pin it under the header,
+        // full width with a margin. From sm up it drops down from the bell.
+        <div
+          className="fixed inset-x-2 z-50 mt-2 overflow-hidden rounded-lg border border-border bg-surface shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:w-80"
+          style={{ top: window.innerWidth < 640 ? 'calc(4rem + env(safe-area-inset-top))' : undefined }}
+        >
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
             <span className="text-sm font-semibold">Notifications</span>
             <button
