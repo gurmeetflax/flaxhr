@@ -76,12 +76,19 @@ export default function CreateEmployeePage() {
   const [rejoin, setRejoin] = useState<{ id: string; code: string; name: string; exit: string | null } | null>(null)
   const [rejoinDate, setRejoinDate] = useState(new Date().toISOString().slice(0, 10))
   const [rejoining, setRejoining] = useState(false)
+  const [freshLeave, setFreshLeave] = useState(true)
+  const [clearCards, setClearCards] = useState(true)
 
   const doRejoin = async () => {
     if (!rejoin) return
     setRejoining(true)
     try {
-      const { error } = await supabase.rpc('rejoin_employee', { p_employee_id: rejoin.id, p_rejoin_date: rejoinDate })
+      const { error } = await supabase.rpc('rejoin_employee', {
+        p_employee_id: rejoin.id,
+        p_rejoin_date: rejoinDate,
+        p_fresh_leave: freshLeave,
+        p_clear_cards: clearCards,
+      })
       if (error) {
         throw new Error(
           error.message.includes('REJOIN_BEFORE_EXIT')
@@ -626,6 +633,19 @@ export default function CreateEmployeePage() {
                   you don't create a duplicate. Their previous stint is kept on file. Update outlet, role and
                   salary on the next screen.
                 </p>
+                <div className="mt-3 flex flex-col gap-1.5">
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={freshLeave} onChange={(e) => setFreshLeave(e.target.checked)} />
+                    Start leave balances fresh (old balance cleared, new-joiner opening balance given)
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={clearCards} onChange={(e) => setClearCards(e.target.checked)} />
+                    Clear warning cards from the previous stint
+                  </label>
+                  <span className="text-xs text-muted-foreground">
+                    Lates, week offs and short hours are counted per month, so they always start fresh.
+                  </span>
+                </div>
                 <div className="mt-3 flex flex-wrap items-end gap-2">
                   <label className="flex flex-col gap-1 text-xs">
                     Rejoining date
