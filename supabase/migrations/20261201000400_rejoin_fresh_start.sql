@@ -8,7 +8,8 @@
 -- Late counts, week offs and short hours are monthly, so they always start
 -- fresh; training keeps modules already passed.
 
-drop function if exists public.rejoin_employee(uuid, date);
+-- The two-argument version from 20261201000300 stays (nothing calls it any
+-- more); this four-argument version is what the app uses.
 
 create or replace function public.rejoin_employee(
   p_employee_id uuid,
