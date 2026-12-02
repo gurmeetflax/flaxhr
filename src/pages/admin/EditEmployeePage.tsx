@@ -21,6 +21,7 @@ import {
 } from '@/lib/kyc'
 import { useEmployeeOutlets, useSetEmployeeOutlets } from '@/lib/employeeOutlets'
 import EmployeeShiftsCard from './EmployeeShiftsCard'
+import RejoinBox from '@/components/RejoinBox'
 import EmployeeDocumentsCard from './EmployeeDocumentsCard'
 
 interface Employee {
@@ -257,6 +258,11 @@ export default function EditEmployeePage() {
           </Button>
         }
       />
+      {!e.is_active || e.exit_date ? (
+        <div className="mb-4">
+          <RejoinBox employeeId={e.id} code={e.employee_code} name={e.full_name} exitDate={e.exit_date} />
+        </div>
+      ) : null}
       <Card>
         <CardContent className="p-6">
           <form onSubmit={onSubmit} className="grid gap-5 sm:grid-cols-2">

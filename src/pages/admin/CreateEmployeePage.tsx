@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/components/ui/Card'
 import { Label } from '@/components/ui/Label'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
+import RejoinBox from '@/components/RejoinBox'
 import { employeeCodeToEmail, isValidEmail } from '@/lib/identity'
 import { useDesignations } from '@/lib/designations'
 import { uploadKycFile } from '@/lib/kyc'
@@ -74,38 +75,6 @@ export default function CreateEmployeePage() {
   // An ex-employee with the same name/phone/email: offer to bring their old
   // record back (their phone and login already belong to it).
   const [rejoin, setRejoin] = useState<{ id: string; code: string; name: string; exit: string | null } | null>(null)
-  const [rejoinDate, setRejoinDate] = useState(new Date().toISOString().slice(0, 10))
-  const [rejoining, setRejoining] = useState(false)
-  const [freshLeave, setFreshLeave] = useState(true)
-  const [clearCards, setClearCards] = useState(true)
-
-  const doRejoin = async () => {
-    if (!rejoin) return
-    setRejoining(true)
-    try {
-      const { error } = await supabase.rpc('rejoin_employee', {
-        p_employee_id: rejoin.id,
-        p_rejoin_date: rejoinDate,
-        p_fresh_leave: freshLeave,
-        p_clear_cards: clearCards,
-      })
-      if (error) {
-        throw new Error(
-          error.message.includes('REJOIN_BEFORE_EXIT')
-            ? 'The rejoining date must be after their exit date.'
-            : error.message.includes('ALREADY_ACTIVE')
-              ? 'This employee is already active.'
-              : error.message,
-        )
-      }
-      toast.success(`${rejoin.name} (${rejoin.code}) rejoined. Check their outlet, role and salary.`)
-      navigate(`/admin/employees/${rejoin.id}`, { replace: true })
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Could not rejoin')
-    } finally {
-      setRejoining(false)
-    }
-  }
   const [busy, setBusy] = useState(false)
 
   async function onSubmit(e: FormEvent) {
@@ -188,7 +157,6 @@ export default function CreateEmployeePage() {
       )
       if (former) {
         setRejoin({ id: former.id, code: former.employee_code, name: former.full_name, exit: former.exit_date })
-        if (hiredOn) setRejoinDate(hiredOn)
         setErr(null)
         setBusy(false)
         return
@@ -623,41 +591,15 @@ export default function CreateEmployeePage() {
               <p className="sm:col-span-2 text-sm text-destructive">{err}</p>
             ) : null}
             {rejoin ? (
-              <div className="sm:col-span-2 rounded-lg border border-primary/40 bg-primary/5 p-4 text-sm">
-                <div className="font-medium">
-                  {rejoin.name} ({rejoin.code}) worked here before
-                  {rejoin.exit ? ` and left on ${rejoin.exit}` : ''}.
-                </div>
-                <p className="mt-1 text-muted-foreground">
-                  Rejoin brings back their old record, with the same employee code, phone number and login, so
-                  you don't create a duplicate. Their previous stint is kept on file. Update outlet, role and
-                  salary on the next screen.
-                </p>
-                <div className="mt-3 flex flex-col gap-1.5">
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={freshLeave} onChange={(e) => setFreshLeave(e.target.checked)} />
-                    Start leave balances fresh (old balance cleared, new-joiner opening balance given)
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={clearCards} onChange={(e) => setClearCards(e.target.checked)} />
-                    Clear warning cards from the previous stint
-                  </label>
-                  <span className="text-xs text-muted-foreground">
-                    Lates, week offs and short hours are counted per month, so they always start fresh.
-                  </span>
-                </div>
-                <div className="mt-3 flex flex-wrap items-end gap-2">
-                  <label className="flex flex-col gap-1 text-xs">
-                    Rejoining date
-                    <Input type="date" value={rejoinDate} onChange={(e) => setRejoinDate(e.target.value)} />
-                  </label>
-                  <Button type="button" onClick={doRejoin} loading={rejoining}>
-                    Rejoin {rejoin.code}
-                  </Button>
-                  <Button type="button" variant="ghost" onClick={() => setRejoin(null)}>
-                    Cancel
-                  </Button>
-                </div>
+              <div className="sm:col-span-2">
+                <RejoinBox
+                  employeeId={rejoin.id}
+                  code={rejoin.code}
+                  name={rejoin.name}
+                  exitDate={rejoin.exit}
+                  defaultDate={hiredOn || undefined}
+                  onCancel={() => setRejoin(null)}
+                />
               </div>
             ) : null}
 
