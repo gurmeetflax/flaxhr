@@ -4,6 +4,7 @@ import { LogOut } from 'lucide-react'
 import { PageHeader } from '@/components/layout/AppShell'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
 import { useFnfRecords, type FnfStatus } from '@/lib/fnf'
 
 const STATUS_LABEL: Record<FnfStatus, string> = {
@@ -16,7 +17,15 @@ const STATUS_LABEL: Record<FnfStatus, string> = {
 export default function FnfListPage() {
   const { data = [], isLoading } = useFnfRecords()
   const [filter, setFilter] = useState<'all' | FnfStatus>('all')
-  const filtered = filter === 'all' ? data : data.filter((r) => r.status === filter)
+  const [search, setSearch] = useState('')
+  const needle = search.trim().toLowerCase()
+  // Search by name, employee code or outlet.
+  const matches = needle
+    ? data.filter((r) =>
+        [r.full_name, r.employee_code, r.outlet_name ?? ''].some((v) => (v ?? '').toLowerCase().includes(needle)),
+      )
+    : data
+  const filtered = filter === 'all' ? matches : matches.filter((r) => r.status === filter)
 
   return (
     <>
@@ -24,6 +33,13 @@ export default function FnfListPage() {
         title="FnF & clearance"
         description="Separation workflow. Triggered automatically when an exit_date is set on an employee."
       />
+      <div className="mb-3 max-w-sm">
+        <Input
+          placeholder="Search name, employee code or outlet"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
       <div className="mb-3 flex flex-wrap gap-1.5">
         {(['all', 'open', 'clearance_done', 'settled', 'closed'] as const).map((s) => (
           <button
@@ -38,7 +54,7 @@ export default function FnfListPage() {
             }
           >
             {s === 'all' ? 'All' : STATUS_LABEL[s]} ·{' '}
-            {s === 'all' ? data.length : data.filter((r) => r.status === s).length}
+            {s === 'all' ? matches.length : matches.filter((r) => r.status === s).length}
           </button>
         ))}
       </div>
@@ -62,7 +78,7 @@ export default function FnfListPage() {
                 {isLoading ? (
                   <tr><td colSpan={8} className="px-4 py-6 text-center text-muted-foreground">Loading…</td></tr>
                 ) : filtered.length === 0 ? (
-                  <tr><td colSpan={8} className="px-4 py-6 text-center text-muted-foreground">No FnF records.</td></tr>
+                  <tr><td colSpan={8} className="px-4 py-6 text-center text-muted-foreground">{needle ? 'No FnF records match your search.' : 'No FnF records.'}</td></tr>
                 ) : (
                   filtered.map((r) => (
                     <tr key={r.id} className="border-t border-border hover:bg-muted/30">
