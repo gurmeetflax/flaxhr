@@ -327,10 +327,11 @@ async function deliver(jobs: Job[], body: Record<string, unknown>, remainingBefo
       out.push({ who: j.who, kind: j.kind, sent: true })
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
-      // The WhatsApp channel itself is down (logged out, unauthorised, rate
-      // limited, Whapi error): stop the whole batch, record nothing and send
-      // no bell note, so the next run retries everyone cleanly.
-      if (/^Whapi (401|403|429|5\d\d)/.test(msg) || !/^Whapi \d/.test(msg)) {
+      // The WhatsApp channel itself is down (logged out, unauthorised,
+      // "Channel not found" while it's being re-linked, rate limited, Whapi
+      // error): stop the whole batch, record nothing and send no bell note,
+      // so the next run retries everyone cleanly.
+      if (/^Whapi (401|403|429|5\d\d)/.test(msg) || /channel not found/i.test(msg) || !/^Whapi \d/.test(msg)) {
         channelDown = msg
         out.push({ who: j.who, kind: j.kind, sent: false, error: msg })
         break
