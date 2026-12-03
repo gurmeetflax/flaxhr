@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/C
 import { Button } from '@/components/ui/Button'
 import { Label } from '@/components/ui/Label'
 import { Input } from '@/components/ui/Input'
-import { useCreatePayrollRun, usePayrollRuns } from '@/lib/payroll'
+import { useCreatePayrollMonth, useCreatePayrollRun, usePayrollRuns } from '@/lib/payroll'
 
 interface OutletOption {
   id: string
@@ -40,6 +40,7 @@ export default function PayrollPage() {
 
   const runsQ = usePayrollRuns(outletId || null)
   const create = useCreatePayrollRun()
+  const createMonth = useCreatePayrollMonth()
 
   const periodFirst = useMemo(() => `${periodMonth}-01`, [periodMonth])
 
@@ -52,6 +53,20 @@ export default function PayrollPage() {
       const id = await create.mutateAsync({ outlet_id: outletId, period_month: periodFirst })
       toast.success('Draft run created')
       window.location.assign(`/admin/payroll/runs/${id}`)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not create')
+    }
+  }
+
+  async function onCreateAll() {
+    if (!confirm(`Create and compute draft runs for every outlet for ${periodMonth}? Outlets that already have a run for this month are left as they are.`)) return
+    try {
+      const r = await createMonth.mutateAsync(periodFirst)
+      toast.success(
+        r.created
+          ? `${r.created} draft run${r.created === 1 ? '' : 's'} created and computed${r.skipped ? `; ${r.skipped} already existed` : ''}`
+          : `All ${r.skipped} outlets already have a run for this month`,
+      )
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not create')
     }
@@ -100,9 +115,14 @@ export default function PayrollPage() {
                 <Input type="month" value={periodMonth} onChange={(e) => setPeriodMonth(e.target.value)} />
               </div>
               <div className="flex items-end">
-                <Button onClick={onCreate} loading={create.isPending} disabled={!outletId}>
-                  <Calculator className="h-4 w-4" /> Create draft
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={onCreate} loading={create.isPending} disabled={!outletId}>
+                    <Calculator className="h-4 w-4" /> Create draft
+                  </Button>
+                  <Button variant="outline" onClick={onCreateAll} loading={createMonth.isPending}>
+                    All outlets
+                  </Button>
+                </div>
               </div>
             </div>
           </CardContent>
