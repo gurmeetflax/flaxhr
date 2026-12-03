@@ -7,8 +7,10 @@ android {
         applicationId "in.flaxfoods.hr"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Play Store needs a higher versionCode on every upload: the release
+        // workflow (.github/workflows/android-release.yml) passes them in.
+        versionCode((System.getenv('FLAX_HR_VERSION_CODE') ?: '1') as Integer)
+        versionName(System.getenv('FLAX_HR_VERSION_NAME') ?: "1.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

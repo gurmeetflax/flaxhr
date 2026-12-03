@@ -1,0 +1,97 @@
+name: Android release (Play Store)
+
+# Builds the signed Play Store bundle (.aab) for the Flax HR app.
+# Run it from Actions → "Android release (Play Store)" → Run workflow, then
+# download the .aab from the run's Artifacts and upload it in Play Console.
+#
+# Repository secrets it needs (Settings → Secrets and variables → Actions):
+#   ANDROID_KEYSTORE_BASE64     the upload keystore (.jks), base64-encoded
+#   ANDROID_KEYSTORE_PASSWORD   its password
+#   ANDROID_KEY_PASSWORD        the key's password (usually the same)
+#   ANDROID_KEY_ALIAS           optional, defaults to flax-hr
+#   GOOGLE_SERVICES_JSON        Firebase android config (google-services.json), for app notifications
+#
+# The app shell loads https://hr.flaxfoods.in, so most changes reach phones
+# without a new upload; a new bundle is only needed for native changes
+# (permissions, icon, plugins, Capacitor upgrades).
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Version shown in the Play Store, e.g. 1.1'
+        required: true
+        default: '1.1'
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          missing=""
+          [ -n "$KS" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -n "$KP" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -n "$GS" ] || missing="$missing GOOGLE_SERVICES_JSON"
+          if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing"; exit 1; fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install and build the web app
+        run: |
+          npm ci
+          npm run build
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Signing key and Firebase config
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/flax-hr-upload.jks"
+          printf '%s' "$GS" > android/app/google-services.json
+
+      - name: Build signed bundle
+        working-directory: android
+        env:
+          FLAX_HR_KEYSTORE: ${{ runner.temp }}/flax-hr-upload.jks
+          FLAX_HR_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          FLAX_HR_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          FLAX_HR_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'flax-hr' }}
+          # Always higher than the last upload: 100 + this workflow's run number.
+          FLAX_HR_VERSION_CODE: ${{ 100 + github.run_number }}
+          FLAX_HR_VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon bundleRelease
+
+      - name: Upload bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: flax-hr-${{ inputs.version_name }}-${{ 100 + github.run_number }}
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
+
+      - name: Clean up key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/flax-hr-upload.jks" android/app/google-services.json
