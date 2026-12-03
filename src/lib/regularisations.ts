@@ -124,6 +124,12 @@ function friendly(error: { message: string }): Error {
   if (error.message.includes('DAY_ALREADY_REQUESTED')) {
     return new Error('You have already asked for a week off or leave on that day.')
   }
+  if (error.message.includes('OWN_REQUEST')) {
+    return new Error('You cannot approve or reject your own regularisation. HR or the founder will decide it.')
+  }
+  if (error.message.includes('FORBIDDEN')) {
+    return new Error('Only the founder can decide regularisations for head-office leadership.')
+  }
   if (error.message.includes('PUNCH_EXISTS')) {
     return new Error('That punch is already recorded for this day. Only add a punch you actually missed.')
   }

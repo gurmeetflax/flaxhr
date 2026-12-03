@@ -73,9 +73,10 @@ function HrRegularisationCard() {
         <div className="flex-1">
           <CardTitle>HR can approve regularisations</CardTitle>
           <CardDescription className="mt-1">
-            When on, HR approves regularisations for regular staff. When off, only you and outlet managers
-            can. Either way, regularisations from senior-level employees (managers, chefs and leadership) can
-            only be approved by you.
+            When on, HR approves regularisations for all outlet staff, including Managers, Shift Incharges and
+            kitchen leads. When off, only you and outlet managers can. Either way, head-office leadership
+            (Operation Head, Operations Manager, HR Manager, Area Manager) can only be approved by you, and
+            nobody can approve their own request.
           </CardDescription>
         </div>
         <Toggle
