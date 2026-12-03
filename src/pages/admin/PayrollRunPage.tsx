@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Calculator, CheckCircle2, RotateCcw } from 'lucide-react'
+import { Calculator, CheckCircle2, Pencil, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/AppShell'
 import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/Card'
@@ -10,7 +11,9 @@ import {
   usePayrollLines,
   usePayrollRun,
   useReopenPayrollRun,
+  type PayrollLine,
 } from '@/lib/payroll'
+import PayslipEditor from './PayslipEditor'
 
 export default function PayrollRunPage() {
   const { id } = useParams<{ id: string }>()
@@ -20,6 +23,7 @@ export default function PayrollRunPage() {
   const compute = useComputePayrollRun()
   const finalise = useFinalisePayrollRun()
   const reopen = useReopenPayrollRun()
+  const [editing, setEditing] = useState<PayrollLine | null>(null)
 
   if (!id) return null
 
@@ -138,19 +142,23 @@ export default function PayrollRunPage() {
                       Short hrs
                     </th>
                     <th className="px-3 py-2.5">Deductions</th>
+                    <th className="px-3 py-2.5" title="Bonuses, arrears, advances and other one-off lines">
+                      Adj.
+                    </th>
                     <th className="px-3 py-2.5">Net</th>
+                    <th className="px-3 py-2.5"></th>
                   </tr>
                 </thead>
                 <tbody>
                   {isLoading ? (
                     <tr>
-                      <td colSpan={13} className="px-3 py-6 text-center text-muted-foreground">
+                      <td colSpan={15} className="px-3 py-6 text-center text-muted-foreground">
                         Loading…
                       </td>
                     </tr>
                   ) : lines.length === 0 ? (
                     <tr>
-                      <td colSpan={13} className="px-3 py-6 text-center text-muted-foreground">
+                      <td colSpan={15} className="px-3 py-6 text-center text-muted-foreground">
                         {isDraft ? 'No lines yet. Click Recompute to populate.' : 'This run has no lines.'}
                       </td>
                     </tr>
@@ -194,7 +202,30 @@ export default function PayrollRunPage() {
                         <td className="px-3 py-2 font-mono text-warning">
                           {Number(l.deductions_total).toFixed(2)}
                         </td>
-                        <td className="px-3 py-2 font-mono font-semibold">{Number(l.net_pay).toFixed(2)}</td>
+                        <td className="px-3 py-2 font-mono">
+                          {Number(l.adjustments_earnings) - Number(l.adjustments_deductions) !== 0
+                            ? (Number(l.adjustments_earnings) - Number(l.adjustments_deductions) > 0 ? '+' : '') +
+                              (Number(l.adjustments_earnings) - Number(l.adjustments_deductions)).toFixed(2)
+                            : '—'}
+                          {l.override ? (
+                            <span className="ml-1 text-warning" title={`Overridden: ${l.override.reason}`}>
+                              ✎
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="px-3 py-2 font-mono font-semibold">
+                          {Number(l.net_pay).toFixed(2)}
+                          {l.revision_no > 0 ? (
+                            <span className="ml-1 rounded bg-amber-500/15 px-1 text-[10px] font-medium text-amber-700">
+                              Revised
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="px-2 py-2">
+                          <Button size="sm" variant="ghost" onClick={() => setEditing(l)} aria-label={`Edit ${l.full_name}`}>
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                        </td>
                       </tr>
                     ))
                   )}
@@ -204,6 +235,12 @@ export default function PayrollRunPage() {
           </CardContent>
         </Card>
       </div>
+      {editing ? (
+        <PayslipEditor
+          line={lines.find((x) => x.employee_id === editing.employee_id) ?? editing}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
     </>
   )
 }

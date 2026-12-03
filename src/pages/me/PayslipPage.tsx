@@ -151,6 +151,27 @@ function Payslip({ slip }: { slip: MyPayslip }) {
             </div>
           ) : null}
 
+          {slip.adjustments?.length ? (
+            <div className="mb-4 rounded border border-border p-3">
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Other earnings & deductions
+              </div>
+              <ul className="text-sm">
+                {slip.adjustments.map((a) => (
+                  <li key={a.id} className="flex items-center justify-between py-1">
+                    <span>
+                      {a.label}
+                      {a.note ? <span className="text-muted-foreground"> · {a.note}</span> : null}
+                    </span>
+                    <span className="font-mono">
+                      {a.kind === 'earning' ? '+' : '−'}₹{Number(a.amount).toFixed(2)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
           <div className="flex items-center justify-between rounded bg-primary/10 px-4 py-3 text-base font-bold">
             <span>Net pay</span>
             <span className="font-mono">₹{Number(slip.net_pay).toFixed(2)}</span>
@@ -158,6 +179,9 @@ function Payslip({ slip }: { slip: MyPayslip }) {
 
           <p className="mt-4 text-xs text-muted-foreground">
             Finalised {new Date(slip.finalised_at).toLocaleDateString()}.
+            {slip.revision_no > 0 && slip.revised_at
+              ? ` Revised ${new Date(slip.revised_at).toLocaleDateString()}.`
+              : ''}
           </p>
         </div>
       </CardContent>

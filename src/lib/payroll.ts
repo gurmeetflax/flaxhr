@@ -59,6 +59,21 @@ export interface PayrollLine {
   period_month: string
   status: 'draft' | 'finalised'
   outlet_id: string
+  adjustments: PayAdjustment[]
+  adjustments_earnings: number
+  adjustments_deductions: number
+  override: { days_payable: number | null; ot_minutes: number | null; reason: string } | null
+  revision_no: number
+  revised_at: string | null
+}
+
+// A named one-off line on one person's payslip (bonus, arrears, advance…).
+export interface PayAdjustment {
+  id: string
+  kind: 'earning' | 'deduction'
+  label: string
+  amount: number
+  note: string | null
 }
 
 export interface MyPayslip {
@@ -85,6 +100,11 @@ export interface MyPayslip {
   short_minutes: number
   short_amount: number
   calc: PayrollCalc | null
+  adjustments: PayAdjustment[]
+  adjustments_earnings: number
+  adjustments_deductions: number
+  revision_no: number
+  revised_at: string | null
 }
 
 export function usePayrollRuns(outletId?: string | null) {
@@ -280,5 +300,98 @@ export function useDeactivateDeduction() {
       if (error) throw error
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['deductions'] }),
+  })
+}
+
+// ---------- per-employee payslip edits (Admin / HR) ----------
+// On a draft run these change the line straight away and survive Compute.
+// On a finalised run they issue a revised payslip (reason required) and the
+// employee is notified. Staff never see drafts.
+function friendlyPayroll(error: { message: string }): Error {
+  if (error.message.includes('REASON_REQUIRED')) return new Error('Give a reason: this payslip is already finalised.')
+  if (error.message.includes('FORBIDDEN')) return new Error('Only HR or Admin can edit payslips.')
+  return new Error(error.message)
+}
+
+function useInvalidateLines() {
+  const qc = useQueryClient()
+  return (runId: string) => {
+    qc.invalidateQueries({ queryKey: ['payroll-lines', runId] })
+    qc.invalidateQueries({ queryKey: ['payroll-run', runId] })
+    qc.invalidateQueries({ queryKey: ['payroll-runs'] })
+  }
+}
+
+export function useAddAdjustment() {
+  const done = useInvalidateLines()
+  return useMutation({
+    mutationFn: async (v: {
+      runId: string
+      employeeId: string
+      kind: 'earning' | 'deduction'
+      label: string
+      amount: number
+      note?: string
+      reason?: string
+    }) => {
+      const { error } = await supabase.rpc('payroll_add_adjustment', {
+        p_run_id: v.runId,
+        p_employee_id: v.employeeId,
+        p_kind: v.kind,
+        p_label: v.label,
+        p_amount: v.amount,
+        p_note: v.note ?? null,
+        p_reason: v.reason ?? null,
+      })
+      if (error) throw friendlyPayroll(error)
+    },
+    onSuccess: (_d, v) => done(v.runId),
+  })
+}
+
+export function useRemoveAdjustment() {
+  const done = useInvalidateLines()
+  return useMutation({
+    mutationFn: async (v: { runId: string; id: string; reason?: string }) => {
+      const { error } = await supabase.rpc('payroll_remove_adjustment', { p_id: v.id, p_reason: v.reason ?? null })
+      if (error) throw friendlyPayroll(error)
+    },
+    onSuccess: (_d, v) => done(v.runId),
+  })
+}
+
+export function useSetOverride() {
+  const done = useInvalidateLines()
+  return useMutation({
+    mutationFn: async (v: {
+      runId: string
+      employeeId: string
+      daysPayable: number | null
+      otMinutes: number | null
+      reason: string
+    }) => {
+      const { error } = await supabase.rpc('payroll_set_override', {
+        p_run_id: v.runId,
+        p_employee_id: v.employeeId,
+        p_days_payable: v.daysPayable,
+        p_ot_minutes: v.otMinutes,
+        p_reason: v.reason,
+      })
+      if (error) throw friendlyPayroll(error)
+    },
+    onSuccess: (_d, v) => done(v.runId),
+  })
+}
+
+// One draft run per outlet with salaried staff, computed; existing runs kept.
+export function useCreatePayrollMonth() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (month: string) => {
+      const { data, error } = await supabase.rpc('payroll_create_month', { p_month: month })
+      if (error) throw friendlyPayroll(error)
+      return data as { created: number; skipped: number }
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['payroll-runs'] }),
   })
 }
