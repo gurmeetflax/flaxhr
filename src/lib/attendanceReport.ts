@@ -1,4 +1,4 @@
-import { endOfMonth, format, parseISO, startOfMonth } from 'date-fns'
+import { endOfMonth, format, parseISO, startOfMonth, subDays } from 'date-fns'
 import { formatInTimeZone } from 'date-fns-tz'
 import { supabase } from '@/lib/supabase'
 
@@ -108,12 +108,12 @@ export const FLAGS: { flag: Flag; color: string; label: string }[] = [
 export const RULES: string[] = [
   'Shift is 9 hours including break. Punches are paired into shifts; a shift counts on the day it starts, so a night shift (e.g. 6:45pm to 4am) is one day.',
   'Present (P): punch-in and punch-out with at least 4h 30m worked. Field staff: punch-in and punch-out is enough.',
-  'Half day (HD): worked under 4h 30m, or a missing punch-in / punch-out, or a single tap at the end of the day. An approved regularisation adds the missing punch.',
+  'Half day (HD): worked under 4h 30m, or a missing punch-in / punch-out, or a single tap at the end of the day. An approved regularisation adds the missing punch: one punch per shift (the punch-in or the punch-out, not both). A day with no punch at all cannot be regularised as a missed punch.',
   'Week off (WO): one paid week off per calendar week (Monday to Sunday), at most 4 a month: the day you asked for (Regularise > Week off, once approved), else the rostered off day, else the first day with no punch that week. Any other day off that week is absent. 4 week offs need 20 or more days worked in the month; otherwise one week off per 6 days worked. Working through a week off is paid as a normal working day.',
   'Absent (A): any other day with no punch and no approved leave.',
   'Late: arriving more than 15 minutes after the shift start (the rostered shift, or your fixed shift if you are not rostered; over 3 hours late counts as working a different shift, not late). Every 3 lates in the month cost half a day.',
   'Short hours: a full day under the 9-hour working day, or a half day with both punches under 4h 30m, is cut by the minute at salary ÷ days in month ÷ 9 per hour. A half day from a missing punch has no hours to measure, so only the half day is cut.',
-  'Overtime: the 9-hour shift plus 1 hour of grace is not paid as overtime. After 10 hours, every minute counts (10h 45m = 45 min, 11h = 1 hour, 12h 30m = 2h 30m), paid at salary ÷ days in month ÷ 9 per hour. Shifts over 14 hours are flagged to check.',
+  'Overtime: the 9-hour shift plus 1 hour of grace is not paid as overtime. After 10 hours, every minute counts (10h 45m = 45 min, 11h = 1 hour, 12h 30m = 2h 30m), paid at salary ÷ days in month ÷ 9 per hour. A day with a regularised punch earns no overtime (its hours were not punched). Shifts over 14 hours are flagged to check.',
   'Sick leave and casual leave: use Regularise and pick the category. Once approved, sick leave is paid leave (PL) and casual leave is unpaid (UPL). Do not enter a made-up punch for a day off: a punch makes it a worked day.',
   'October 2026 only (first month on the app): a day with an approved regularisation counts as a full day, with no short-hours cut, even if the times were entered wrongly.',
   'Payable days = Present + ½ × Half days + Paid leave + Week offs - late cut. Pay = payable days × salary ÷ days in month + overtime - short hours.',
@@ -181,7 +181,13 @@ export async function loadMonthReport(
   outletId: string | null,
   opts: { mine?: boolean; employeeId?: string } = {},
 ): Promise<MonthReport> {
-  const { from, to, monthLabel } = monthRange(month)
+  const range = monthRange(month)
+  const { from, monthLabel } = range
+  // The current month runs to yesterday, like Attendance > Review: today is
+  // still being worked (an open shift would count as a half day) and the
+  // week-off allowance depends on the days worked so far.
+  const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd')
+  const to = range.to > yesterday && yesterday >= from ? yesterday : range.to
 
   // Page until an empty page comes back: the API caps rows per request, and
   // stopping at the first short page is what cut the old report off at ~15

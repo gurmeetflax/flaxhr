@@ -134,7 +134,12 @@ function friendly(error: { message: string }): Error {
     return new Error('That punch is already recorded for this day. Only add a punch you actually missed.')
   }
   if (error.message.includes('PUNCH_ALREADY_REQUESTED')) {
-    return new Error('You have already asked for this punch on that day.')
+    return new Error('A punch is already requested for that day. Only one punch per shift can be regularised.')
+  }
+  if (error.message.includes('NEED_REAL_PUNCH')) {
+    return new Error(
+      'Only one punch per shift can be regularised: the other must be a real punch from the app. A day with no punch at all cannot be fixed as a missed punch.',
+    )
   }
   return new Error(error.message)
 }
