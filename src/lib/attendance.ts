@@ -153,6 +153,8 @@ export function useMyTodayPunches() {
 export function useNextPunchType(): 'in' | 'out' {
   const { data = [] } = useMyTodayPunches()
   const last = data[0]
+  // Today's punches run from 6am, so a night shift's punch-out after
+  // midnight (up to 6am) still follows its punch-in.
   return !last || last.type === 'out' ? 'in' : 'out'
 }
 

@@ -54,22 +54,27 @@ export default function RegularisePage() {
       return {
         ins: pairs.map((p) => p[0]).filter((x): x is string => !!x),
         outs: pairs.map((p) => p[1]).filter((x): x is string => !!x),
+        // A shift with a punch-in and no punch-out, or the other way round.
+        openIn: pairs.find((p) => p[0] && !p[1])?.[0] ?? null,
+        openOut: pairs.find((p) => p[1] && !p[0])?.[1] ?? null,
       }
     },
   })
-  const asked = (t: 'in' | 'out') =>
-    list.some(
-      (r) =>
-        (r.category ?? 'missed_punch') === 'missed_punch' &&
-        r.type === t &&
-        (r.status === 'pending' || r.status === 'approved') &&
-        formatInTimeZone(r.requested_for, 'Asia/Kolkata', 'yyyy-MM-dd') === date,
-    )
+  // One punch per shift can be regularised: the other must be a real punch.
+  const askedDay = list.some(
+    (r) =>
+      (r.category ?? 'missed_punch') === 'missed_punch' &&
+      (r.status === 'pending' || r.status === 'approved') &&
+      formatInTimeZone(r.requested_for, 'Asia/Kolkata', 'yyyy-MM-dd') === date,
+  )
   const clock = (iso: string) => formatInTimeZone(iso, 'Asia/Kolkata', 'h:mm a')
-  const hasIn = (dayQ.data?.ins.length ?? 0) > 0
-  const hasOut = (dayQ.data?.outs.length ?? 0) > 0
-  const inBlocked = hasIn || asked('in')
-  const outBlocked = hasOut || asked('out')
+  const ins = dayQ.data?.ins ?? []
+  const outs = dayQ.data?.outs ?? []
+  const hasIn = ins.length > 0
+  const hasOut = outs.length > 0
+  const openIn = dayQ.data?.openIn ?? null
+  const need: 'in' | 'out' | null = askedDay ? null : openIn ? 'out' : dayQ.data?.openOut ? 'in' : null
+  const [time, setTime] = [need === 'in' ? inTime : outTime, need === 'in' ? setInTime : setOutTime]
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -92,25 +97,23 @@ export default function RegularisePage() {
         return
       }
 
-      const wanted: { type: 'in' | 'out'; at: Date }[] = []
-      if (inTime && !inBlocked) wanted.push({ type: 'in', at: new Date(`${date}T${inTime}:00+05:30`) })
-      if (outTime && !outBlocked) {
-        // An out time earlier than the in time is after midnight (night shift).
-        const outDay = inTime && outTime < inTime ? format(addDays(new Date(`${date}T00:00:00`), 1), 'yyyy-MM-dd') : date
-        wanted.push({ type: 'out', at: new Date(`${outDay}T${outTime}:00+05:30`) })
-      }
-      if (!wanted.length) {
-        toast.error('Enter the punch-in or punch-out time you missed.')
+      if (!need || !time) {
+        toast.error('Enter the time of the punch you missed.')
         return
       }
-      if (wanted.some((w) => w.at.getTime() > Date.now())) {
+      let day = date
+      if (need === 'out') {
+        // An out earlier than the recorded in is after midnight (night shift).
+        const inClock = formatInTimeZone(openIn!, 'Asia/Kolkata', 'HH:mm')
+        if (time < inClock) day = format(addDays(new Date(`${date}T00:00:00`), 1), 'yyyy-MM-dd')
+      }
+      const at = new Date(`${day}T${time}:00+05:30`)
+      if (at.getTime() > Date.now()) {
         toast.error('That time is in the future. Pick the time of the punch you missed.')
         return
       }
-      for (const w of wanted) {
-        await create.mutateAsync({ requested_for: w.at.toISOString(), type: w.type, category, reason: reason.trim() })
-      }
-      toast.success(wanted.length === 2 ? 'Punch in and punch out submitted' : 'Regularisation submitted')
+      await create.mutateAsync({ requested_for: at.toISOString(), type: need, category, reason: reason.trim() })
+      toast.success('Regularisation submitted')
       setReason('')
       setInTime('')
       setOutTime('')
@@ -169,26 +172,26 @@ export default function RegularisePage() {
                           ].join(', ')}`
                         : 'No punches recorded that day.'}
                   </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <PunchField
-                      label="Punch-in time"
-                      value={inTime}
-                      onChange={setInTime}
-                      blocked={hasIn ? `Recorded at ${clock(dayQ.data!.ins[0])}` : asked('in') ? 'Already requested' : null}
-                    />
-                    <PunchField
-                      label="Punch-out time"
-                      value={outTime}
-                      onChange={setOutTime}
-                      blocked={hasOut ? `Recorded at ${clock(dayQ.data!.outs[0])}` : asked('out') ? 'Already requested' : null}
-                    />
-                  </div>
-                  {inBlocked && outBlocked ? (
+                  {need ? (
+                    <>
+                      <PunchField
+                        label={need === 'in' ? 'Punch-in time you missed' : 'Punch-out time you missed'}
+                        value={time}
+                        onChange={setTime}
+                        blocked={null}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Only one punch per shift can be regularised: the other must be a real punch from the app.
+                      </p>
+                    </>
+                  ) : dayQ.isLoading ? null : (
                     <p className="text-xs text-muted-foreground">
-                      Both punches are already recorded or requested for this day. Nothing to regularise.
+                      {askedDay
+                        ? 'A punch is already requested for this day. Only one punch per shift can be regularised.'
+                        : hasIn || hasOut
+                          ? 'Both punches are recorded for this day. Nothing to regularise.'
+                          : 'No punch that day, so there is no missed punch to fix: a day with no punch is absent. For a day off, pick Week off, Sick leave or Casual leave.'}
                     </p>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">Fill in one or both: only the punch you missed.</p>
                   )}
                 </>
               ) : null}
@@ -207,7 +210,7 @@ export default function RegularisePage() {
                 loading={create.isPending}
                 disabled={
                   (category !== 'week_off' && !reason.trim()) ||
-                  (punch && ((inBlocked && outBlocked) || (!(inTime && !inBlocked) && !(outTime && !outBlocked))))
+                  (punch && (!need || !time))
                 }
               >
                 Submit request
