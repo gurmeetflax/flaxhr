@@ -128,7 +128,7 @@ function friendly(error: { message: string }): Error {
     return new Error('You cannot approve or reject your own regularisation. HR or the founder will decide it.')
   }
   if (error.message.includes('FORBIDDEN')) {
-    return new Error('Only the founder can decide regularisations for head-office leadership.')
+    return new Error('Only HR or the founder can approve or reject regularisations.')
   }
   if (error.message.includes('PUNCH_EXISTS')) {
     return new Error('That punch is already recorded for this day. Only add a punch you actually missed.')

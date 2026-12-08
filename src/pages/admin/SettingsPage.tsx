@@ -8,7 +8,6 @@ import {
   MessageCircle,
   Pencil,
   Plus,
-  ShieldCheck,
   Smartphone,
   Trash2,
 } from 'lucide-react'
@@ -19,7 +18,6 @@ import { Input } from '@/components/ui/Input'
 import { Label } from '@/components/ui/Label'
 import { Button } from '@/components/ui/Button'
 import { useAppSetting, useSetAppSetting } from '@/lib/appSettings'
-import { useHasRole } from '@/lib/auth'
 import {
   useDesignations,
   useUpsertDesignation,
@@ -36,7 +34,6 @@ export default function SettingsPage() {
         <SelfieRequiredCard />
         <AppOnlyCard />
         <PunchAccuracyCard />
-        <HrRegularisationCard />
         <NotificationEmailCard />
         <HrWhatsAppCard />
         <CitiesCard />
@@ -44,49 +41,6 @@ export default function SettingsPage() {
         <DesignationsCard />
       </div>
     </>
-  )
-}
-
-function HrRegularisationCard() {
-  const isAdmin = useHasRole('admin')
-  const { data: enabled = true, isLoading } = useAppSetting<boolean>('hr_can_approve_regularisations', true)
-  const setting = useSetAppSetting()
-
-  // Admin-only: this governs HR's own power, so HR can't see or change it.
-  if (!isAdmin) return null
-
-  const onToggle = async (next: boolean) => {
-    try {
-      await setting.mutateAsync({ key: 'hr_can_approve_regularisations', value: next })
-      toast.success(next ? 'HR can approve regularisations' : 'HR can no longer approve regularisations')
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not save')
-    }
-  }
-
-  return (
-    <Card>
-      <CardContent className="flex items-start gap-4 p-6">
-        <span className="grid h-10 w-10 place-items-center rounded-lg bg-primary/10 text-primary">
-          <ShieldCheck className="h-5 w-5" />
-        </span>
-        <div className="flex-1">
-          <CardTitle>HR can approve regularisations</CardTitle>
-          <CardDescription className="mt-1">
-            When on, HR approves regularisations for all outlet staff, including Managers, Shift Incharges and
-            kitchen leads. When off, only you and outlet managers can. Either way, head-office leadership
-            (Operation Head, Operations Manager, HR Manager, Area Manager) can only be approved by you, and
-            nobody can approve their own request.
-          </CardDescription>
-        </div>
-        <Toggle
-          checked={!!enabled}
-          disabled={isLoading || setting.isPending}
-          onChange={onToggle}
-          ariaLabel="Toggle HR regularisation approval"
-        />
-      </CardContent>
-    </Card>
   )
 }
 
