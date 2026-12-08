@@ -78,17 +78,19 @@ jobs:
           FLAX_HR_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           FLAX_HR_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
           FLAX_HR_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'flax-hr' }}
-          # Always higher than the last upload: 100 + this workflow's run number.
-          FLAX_HR_VERSION_CODE: ${{ 100 + github.run_number }}
           FLAX_HR_VERSION_NAME: ${{ inputs.version_name }}
         run: |
+          # Always higher than the last upload: 100 + this workflow's run number
+          # (workflow expressions can't add, so it's done here).
+          export FLAX_HR_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          echo "VERSION_CODE=$FLAX_HR_VERSION_CODE" >> "$GITHUB_ENV"
           chmod +x gradlew
           ./gradlew --no-daemon bundleRelease
 
       - name: Upload bundle
         uses: actions/upload-artifact@v4
         with:
-          name: flax-hr-${{ inputs.version_name }}-${{ 100 + github.run_number }}
+          name: flax-hr-${{ inputs.version_name }}-${{ env.VERSION_CODE }}
           path: android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 30
 
