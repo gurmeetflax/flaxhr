@@ -108,7 +108,7 @@ export const FLAGS: { flag: Flag; color: string; label: string }[] = [
 export const RULES: string[] = [
   'Shift is 9 hours including break. Punches are paired into shifts; a shift counts on the day it starts, so a night shift (e.g. 6:45pm to 4am) is one day.',
   'Present (P): punch-in and punch-out with at least 4h 30m worked. Field staff: punch-in and punch-out is enough.',
-  'Half day (HD): worked under 4h 30m, or a missing punch-in / punch-out, or a single tap at the end of the day. An approved regularisation adds the missing punch: one punch per shift (the punch-in or the punch-out, not both). A day with no punch at all cannot be regularised as a missed punch.',
+  'Half day (HD): worked under 4h 30m, or a missing punch-in / punch-out, or a single tap at the end of the day. An approved regularisation adds the missing punch: one punch per shift (the punch-in or the punch-out, not both). A day with no punch at all cannot be regularised as a missed punch. At most 3 missed-punch requests a month.',
   'Week off (WO): one paid week off per calendar week (Monday to Sunday), at most 4 a month: the day you asked for (Regularise > Week off, once approved), else the rostered off day, else the first day with no punch that week. Any other day off that week is absent. 4 week offs need 20 or more days worked in the month; otherwise one week off per 6 days worked. Working through a week off is paid as a normal working day.',
   'Absent (A): any other day with no punch and no approved leave.',
   'Late: arriving more than 15 minutes after the shift start (the rostered shift, or your fixed shift if you are not rostered; over 3 hours late counts as working a different shift, not late). Every 3 lates in the month cost half a day.',
