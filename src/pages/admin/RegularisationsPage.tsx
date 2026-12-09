@@ -3,17 +3,41 @@ import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/AppShell'
 import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { regWhen, useDecideRegularisation, useRegularisations, type RegStatus } from '@/lib/regularisations'
+import {
+  regWhen,
+  useDecideRegularisation,
+  useRegularisations,
+  type RegStatus,
+  type Regularisation,
+} from '@/lib/regularisations'
 
 export default function RegularisationsPage() {
   const [status, setStatus] = useState<RegStatus | ''>('pending')
   const { data: list = [], isLoading } = useRegularisations({ status: status || null })
   const decide = useDecideRegularisation()
 
-  const act = async (id: string, action: 'approved' | 'rejected') => {
-    const note = action === 'rejected' ? (window.prompt('Rejection note (optional)') ?? undefined) : undefined
+  const act = async (r: Regularisation, action: 'approved' | 'rejected') => {
+    let note: string | undefined
+    let override = false
+    if (action === 'rejected') {
+      note = window.prompt('Rejection note (optional)') ?? undefined
+    } else if (r.real_partner === false) {
+      // Staff can regularise one punch per shift; this one has no real
+      // punch to pair with (both punches asked for, or none recorded).
+      const why = window.prompt(
+        'No real punch for this shift: approving makes the day from regularised punches only (no overtime). ' +
+          'Approve only if you have checked it (e.g. new joiner without the app, GPS error). Reason:',
+      )
+      if (why === null) return
+      if (!why.trim()) {
+        toast.error('Give a reason to approve without a real punch.')
+        return
+      }
+      note = why.trim()
+      override = true
+    }
     try {
-      await decide.mutateAsync({ id, status: action, note })
+      await decide.mutateAsync({ id: r.id, status: action, note, override })
       toast.success(action === 'approved' ? 'Approved' : 'Rejected')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed')
@@ -58,18 +82,23 @@ export default function RegularisationsPage() {
                       {regWhen(r, tz)}
                     </span>
                     <span className="text-sm">{r.reason}</span>
+                    {r.status === 'pending' && r.real_partner === false ? (
+                      <span className="mt-1 w-fit rounded bg-amber-500/15 px-2 py-0.5 text-xs text-amber-800 dark:text-amber-300">
+                        No real punch for this shift: check before approving
+                      </span>
+                    ) : null}
                   </div>
                   {r.status === 'pending' ? (
                     <div className="flex gap-2">
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => act(r.id, 'rejected')}
+                        onClick={() => act(r, 'rejected')}
                         loading={decide.isPending}
                       >
                         Reject
                       </Button>
-                      <Button size="sm" onClick={() => act(r.id, 'approved')} loading={decide.isPending}>
+                      <Button size="sm" onClick={() => act(r, 'approved')} loading={decide.isPending}>
                         Approve
                       </Button>
                     </div>

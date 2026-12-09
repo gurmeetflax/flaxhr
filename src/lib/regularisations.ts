@@ -35,6 +35,9 @@ export interface Regularisation {
   employee_name: string
   outlet_name: string | null
   outlet_timezone: string | null
+  /** Pending missed punch: is the other punch of the shift a real one?
+   * false means approving needs HR's override. */
+  real_partner?: boolean | null
 }
 
 export function useMyRegularisations() {
@@ -99,11 +102,12 @@ export function useCreateRegularisation() {
 export function useDecideRegularisation() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (input: { id: string; status: 'approved' | 'rejected'; note?: string }) => {
+    mutationFn: async (input: { id: string; status: 'approved' | 'rejected'; note?: string; override?: boolean }) => {
       const { error } = await supabase.rpc('decide_regularisation', {
         p_id: input.id,
         p_status: input.status,
         p_note: input.note ?? null,
+        p_override: !!input.override,
       })
       if (error) throw friendly(error)
     },
