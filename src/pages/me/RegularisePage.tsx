@@ -67,6 +67,21 @@ export default function RegularisePage() {
       (r.status === 'pending' || r.status === 'approved') &&
       formatInTimeZone(r.requested_for, 'Asia/Kolkata', 'yyyy-MM-dd') === date,
   )
+  // At most 3 missed-punch requests a month (pending or approved count).
+  const MONTHLY_LIMIT = 3
+  const shiftMonth = (r: { type: 'in' | 'out'; requested_for: string }) =>
+    formatInTimeZone(
+      new Date(Date.parse(r.requested_for) - (r.type === 'out' ? 6 * 3600_000 : 0)),
+      'Asia/Kolkata',
+      'yyyy-MM',
+    )
+  const usedThisMonth = list.filter(
+    (r) =>
+      (r.category ?? 'missed_punch') === 'missed_punch' &&
+      (r.status === 'pending' || r.status === 'approved') &&
+      shiftMonth(r) === date.slice(0, 7),
+  ).length
+  const limitReached = usedThisMonth >= MONTHLY_LIMIT
   const clock = (iso: string) => formatInTimeZone(iso, 'Asia/Kolkata', 'h:mm a')
   const ins = dayQ.data?.ins ?? []
   const outs = dayQ.data?.outs ?? []
@@ -172,7 +187,12 @@ export default function RegularisePage() {
                           ].join(', ')}`
                         : 'No punches recorded that day.'}
                   </div>
-                  {need ? (
+                  <p className={`text-xs ${limitReached ? 'text-destructive' : 'text-muted-foreground'}`}>
+                    {limitReached
+                      ? `You have used all ${MONTHLY_LIMIT} missed-punch requests for this month. Speak to HR.`
+                      : `Missed-punch requests this month: ${usedThisMonth} of ${MONTHLY_LIMIT} used.`}
+                  </p>
+                  {limitReached ? null : need ? (
                     <>
                       <PunchField
                         label={need === 'in' ? 'Punch-in time you missed' : 'Punch-out time you missed'}
@@ -210,7 +230,7 @@ export default function RegularisePage() {
                 loading={create.isPending}
                 disabled={
                   (category !== 'week_off' && !reason.trim()) ||
-                  (punch && (!need || !time))
+                  (punch && (limitReached || !need || !time))
                 }
               >
                 Submit request
