@@ -1,0 +1,42 @@
+name: Schema dump
+
+# Schema-only dump of the Operations database (no data): tables, views,
+# functions, triggers, policies. Run it from Actions -> "Schema dump" ->
+# Run workflow, then download schema.sql from the run's Artifacts.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/general-session-JRuSL]
+    paths:
+      - '.github/workflows/schema-dump.yml'
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || 'fcrwxuyyixozudwyhkcz' }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+
+      - name: Link to project
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Dump schema (no data)
+        run: |
+          supabase db dump --linked -p "$SUPABASE_DB_PASSWORD" -f schema.sql
+          wc -c schema.sql
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema
+          path: schema.sql
+          retention-days: 7
