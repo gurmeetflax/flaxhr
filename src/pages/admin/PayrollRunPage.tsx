@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Calculator, CheckCircle2, Pencil, RotateCcw } from 'lucide-react'
+import { Calculator, CheckCircle2, Eye, FileText, Pencil, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/AppShell'
 import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/Card'
@@ -88,6 +88,13 @@ export default function PayrollRunPage() {
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                onClick={() => navigate(`/admin/payroll/runs/${id}/payslips`)}
+                disabled={isEmpty}
+              >
+                <FileText className="h-4 w-4" /> All payslips (PDF)
+              </Button>
               {isDraft ? (
                 <>
                   <Button variant="outline" onClick={onCompute} loading={compute.isPending}>
@@ -221,7 +228,16 @@ export default function PayrollRunPage() {
                             </span>
                           ) : null}
                         </td>
-                        <td className="px-2 py-2">
+                        <td className="whitespace-nowrap px-2 py-2">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => navigate(`/admin/payroll/runs/${id}/payslips?employee=${l.employee_id}`)}
+                            aria-label={`View payslip of ${l.full_name}`}
+                            title="View payslip"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
                           <Button size="sm" variant="ghost" onClick={() => setEditing(l)} aria-label={`Edit ${l.full_name}`}>
                             <Pencil className="h-4 w-4" />
                           </Button>

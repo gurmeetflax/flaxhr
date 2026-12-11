@@ -51,6 +51,7 @@ import FieldVisitsPage from '@/pages/admin/FieldVisitsPage'
 import HiringPage from '@/pages/admin/HiringPage'
 import DocumentsPage from '@/pages/admin/DocumentsPage'
 import EmployeeReportPage from '@/pages/admin/EmployeeReportPage'
+import PayslipsPrintPage from '@/pages/admin/PayslipsPrintPage'
 import RegularisationsPage from '@/pages/admin/RegularisationsPage'
 import ShiftsPage from '@/pages/admin/ShiftsPage'
 import RosterPage from '@/pages/admin/RosterPage'
@@ -255,6 +256,16 @@ export default function App() {
           element={
             <ProtectedRoute roles={['admin', 'hr']}>
               <EmployeeReportPage />
+            </ProtectedRoute>
+          }
+        />
+      )}
+      {IS_NATIVE ? null : (
+        <Route
+          path="/admin/payroll/runs/:id/payslips"
+          element={
+            <ProtectedRoute roles={['admin', 'hr']}>
+              <PayslipsPrintPage />
             </ProtectedRoute>
           }
         />
