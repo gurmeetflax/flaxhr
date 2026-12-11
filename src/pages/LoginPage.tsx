@@ -24,8 +24,12 @@ export default function LoginPage() {
     // Mobile shell is employee-only, even for admin accounts. On the web,
     // managers (who can't open the admin area) land on their team roster.
     const target = IS_NATIVE ? '/me' : isAdminHr ? '/admin' : isManager ? '/me/team-roster' : '/me'
-    // Don't send someone back to an admin page they can't open.
-    const back = from && (isAdminHr || !from.startsWith('/admin')) ? from : null
+    // Only go back to a page of the area this account lands in: staff never
+    // to an admin page they can't open, and admin / HR on the web never to
+    // an employee page (e.g. one left open by the previous person to log in
+    // on this browser).
+    const adminArea = !IS_NATIVE && isAdminHr
+    const back = from && from.startsWith('/admin') === adminArea ? from : null
     navigate(back ?? target, { replace: true })
   }, [user, roles, navigate, location.state])
 
