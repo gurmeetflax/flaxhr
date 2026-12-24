@@ -33,8 +33,9 @@ import {
 import LetterPreview from './LetterPreview'
 import RichTextEditor, { type RichTextEditorHandle } from './RichTextEditor'
 import { EmployeeSelect } from '@/components/ui/EmployeeSelect'
+import WarningTemplatesTab from './WarningTemplatesTab'
 
-type Tab = 'sent' | 'templates' | 'companies' | 'terms'
+type Tab = 'sent' | 'templates' | 'warnings' | 'companies' | 'terms'
 
 export default function DocumentsPage() {
   const [tab, setTab] = useState<Tab>('sent')
@@ -48,6 +49,7 @@ export default function DocumentsPage() {
         <TabsList>
           <TabsTrigger value="sent">Sent</TabsTrigger>
           <TabsTrigger value="templates">Templates</TabsTrigger>
+          <TabsTrigger value="warnings">Warning templates</TabsTrigger>
           <TabsTrigger value="companies">Companies</TabsTrigger>
           <TabsTrigger value="terms">Position terms</TabsTrigger>
         </TabsList>
@@ -56,6 +58,8 @@ export default function DocumentsPage() {
         <SentTab />
       ) : tab === 'templates' ? (
         <TemplatesTab />
+      ) : tab === 'warnings' ? (
+        <WarningTemplatesTab />
       ) : tab === 'companies' ? (
         <CompaniesTab />
       ) : (

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { format } from 'date-fns'
-import { Download, Eye, FileSignature, Send, X } from 'lucide-react'
+import { Download, Eye, FileSignature, Pencil, RotateCcw, Send, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Label } from '@/components/ui/Label'
 import { Input } from '@/components/ui/Input'
@@ -9,6 +9,7 @@ import {
   openSignedPdf,
   directorSignatureDataUrl,
   loadDocContext,
+  renderBody,
   renderForEmployee,
   useCancelRequest,
   useSendDocuments,
@@ -18,6 +19,7 @@ import {
   type SignStatus,
 } from '@/lib/documents'
 import LetterPreview from './LetterPreview'
+import RichTextEditor from './RichTextEditor'
 
 const STATUS_STYLE: Record<SignStatus, string> = {
   sent: 'bg-amber-500/10 text-amber-700',
@@ -35,7 +37,16 @@ export default function EmployeeDocumentsCard({ employeeId }: { employeeId: stri
   const cancel = useCancelRequest()
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [joining, setJoining] = useState('')
-  const [preview, setPreview] = useState<{ title: string; html: string; missing: string[] } | null>(null)
+  const [preview, setPreview] = useState<{
+    tpl: DocTemplate
+    html: string
+    missing: string[]
+    body: string
+  } | null>(null)
+  // Wording HR edited for this person only (template id -> filled body).
+  const [edited, setEdited] = useState<Record<string, string>>({})
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
 
   const active = templates.filter((t) => t.is_active)
   const open = new Set(
@@ -51,22 +62,67 @@ export default function EmployeeDocumentsCard({ employeeId }: { employeeId: stri
       return n
     })
 
-  const onPreview = async (t: DocTemplate) => {
+  const joinFor = (t: DocTemplate) => (t.kind === 'offer_letter' && joining ? joining : undefined)
+
+  const onPreview = async (t: DocTemplate, bodyOverride?: string) => {
     try {
       const ctx = await loadDocContext(employeeId)
       const sig = await directorSignatureDataUrl(ctx.entity)
-      const r = renderForEmployee(t, ctx, sig, t.kind === 'offer_letter' && joining ? joining : undefined)
-      setPreview({ title: t.title, html: r.html, missing: r.missing })
+      const own = bodyOverride ?? edited[t.id]
+      const r = renderForEmployee(t, ctx, sig, joinFor(t), own)
+      const body = own ?? renderBody(t, ctx, joinFor(t)).body
+      setPreview({ tpl: t, html: r.html, missing: r.missing, body })
+      setEditing(false)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Preview failed')
     }
   }
 
+  const startEdit = () => {
+    if (!preview) return
+    setDraft(preview.body)
+    setEditing(true)
+  }
+
+  const saveEdit = async () => {
+    if (!preview) return
+    setEdited((m) => ({ ...m, [preview.tpl.id]: draft }))
+    setPicked((p) => new Set(p).add(preview.tpl.id))
+    await onPreview(preview.tpl, draft)
+    toast.success('Saved for this person. The template is unchanged.')
+  }
+
+  const resetEdit = async (t: DocTemplate) => {
+    setEdited((m) => {
+      const n = { ...m }
+      delete n[t.id]
+      return n
+    })
+    if (preview?.tpl.id === t.id) {
+      try {
+        const ctx = await loadDocContext(employeeId)
+        const sig = await directorSignatureDataUrl(ctx.entity)
+        const r = renderForEmployee(t, ctx, sig, joinFor(t))
+        setPreview({ tpl: t, html: r.html, missing: r.missing, body: renderBody(t, ctx, joinFor(t)).body })
+        setEditing(false)
+      } catch {
+        setPreview(null)
+      }
+    }
+  }
+
   const onSend = async () => {
     try {
-      const n = await send.mutateAsync({ employeeId, templates: chosen, joiningDate: joining || undefined })
+      const n = await send.mutateAsync({
+        employeeId,
+        templates: chosen,
+        joiningDate: joining || undefined,
+        bodies: edited,
+      })
       toast.success(`${n} document${n === 1 ? '' : 's'} sent for signing`)
       setPicked(new Set())
+      setEdited({})
+      setPreview(null)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Send failed')
     }
@@ -148,10 +204,39 @@ export default function EmployeeDocumentsCard({ employeeId }: { employeeId: stri
                   {t.sign_method === 'aadhaar' ? 'Aadhaar eSign' : 'in-app'}
                   {isOpen ? ' · already waiting' : ''}
                 </span>
+                {edited[t.id] ? (
+                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-800">
+                    Edited for this person
+                  </span>
+                ) : null}
               </span>
-              <Button type="button" size="sm" variant="ghost" onClick={() => onPreview(t)}>
-                <Eye className="h-4 w-4" /> Preview
-              </Button>
+              <span className="flex items-center">
+                {edited[t.id] ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      void resetEdit(t)
+                    }}
+                    title="Use the template wording again"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    void onPreview(t)
+                  }}
+                >
+                  <Eye className="h-4 w-4" /> Preview / edit
+                </Button>
+              </span>
             </label>
           )
         })}
@@ -172,20 +257,46 @@ export default function EmployeeDocumentsCard({ employeeId }: { employeeId: stri
 
       {preview ? (
         <div className="grid gap-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium">
-              Preview: {preview.title}
+              {editing ? 'Editing' : 'Preview'}: {preview.tpl.title}
               {preview.missing.length ? (
                 <span className="ml-2 text-xs text-amber-700">
                   Missing details: {preview.missing.join(', ')}
                 </span>
               ) : null}
             </span>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setPreview(null)}>
-              <X className="h-4 w-4" />
-            </Button>
+            <span className="flex items-center gap-1">
+              {editing ? (
+                <>
+                  <Button type="button" size="sm" onClick={() => void saveEdit()}>
+                    Use this wording
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+                    Cancel
+                  </Button>
+                </>
+              ) : (
+                <Button type="button" size="sm" variant="outline" onClick={startEdit}>
+                  <Pencil className="h-4 w-4" /> Edit this letter
+                </Button>
+              )}
+              <Button type="button" size="sm" variant="ghost" onClick={() => setPreview(null)} aria-label="Close">
+                <X className="h-4 w-4" />
+              </Button>
+            </span>
           </div>
-          <LetterPreview html={preview.html} />
+          {editing ? (
+            <>
+              <p className="text-xs text-muted-foreground">
+                Changes apply to this person's letter only; the template stays as it is. The letterhead and
+                signature blocks are added automatically.
+              </p>
+              <RichTextEditor key={preview.tpl.id} initialHtml={preview.body} onChange={setDraft} />
+            </>
+          ) : (
+            <LetterPreview html={preview.html} />
+          )}
         </div>
       ) : null}
     </div>

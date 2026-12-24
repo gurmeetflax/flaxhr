@@ -12,6 +12,7 @@ export type DocKind =
   | 'conduct_policy'
   | 'nda'
   | 'deduction_consent'
+  | 'warning_letter'
 export type SignMethod = 'in_app' | 'aadhaar'
 export type SignStatus = 'sent' | 'viewed' | 'signed' | 'declined' | 'cancelled'
 
@@ -75,6 +76,7 @@ export interface DocEmployee {
   designation_code: string | null
   designation_name: string | null
   outlet_city: string | null
+  outlet_name?: string | null
   hired_on: string | null
   monthly_salary: number | null
   pf_enabled: boolean
@@ -89,6 +91,7 @@ export const KIND_LABEL: Record<DocKind, string> = {
   conduct_policy: 'Leave & conduct policy',
   nda: 'Confidentiality / NDA',
   deduction_consent: 'Deduction consent',
+  warning_letter: 'Warning letter',
 }
 
 export const PLACEHOLDERS: { key: string; label: string }[] = [
@@ -452,6 +455,8 @@ export function letterHtml(opts: {
   date: string
   directorSignatureDataUrl?: string | null
   employeeName: string
+  /** Heading of the employee's signature box. Warnings are acknowledged, not agreed. */
+  employeeBoxLabel?: string
 }): string {
   const e = opts.entity
   return `<div class="letter">
@@ -464,7 +469,7 @@ ${opts.body}
 <div class="box">For ${esc(e?.legal_name ?? '')}<br/>
 ${opts.directorSignatureDataUrl ? `<img src="${opts.directorSignatureDataUrl}" alt="signature"/>` : '<div class="pending">(signature)</div>'}
 <div class="line"><b>${esc(e?.signatory_name ?? 'Gurmeet Singh')}</b><br/>${esc(e?.signatory_title ?? 'Director')}</div></div>
-<div class="box">Accepted and agreed<br/><div class="pending" data-slot="employee-signature">Awaiting signature</div>
+<div class="box">${esc(opts.employeeBoxLabel ?? 'Accepted and agreed')}<br/><div class="pending" data-slot="employee-signature">Awaiting signature</div>
 <div class="line"><b>${esc(opts.employeeName)}</b><br/><span data-slot="employee-signed-on">Not yet signed</span></div></div>
 </div></div>`
 }
@@ -491,7 +496,7 @@ export async function loadDocContext(employeeId: string) {
     supabase
       .from('v_employees')
       .select(
-        'id, employee_code, full_name, designation_code, designation_name, outlet_city, hired_on, monthly_salary, pf_enabled, pt_enabled, esic_enabled',
+        'id, employee_code, full_name, designation_code, designation_name, outlet_city, outlet_name, hired_on, monthly_salary, pf_enabled, pt_enabled, esic_enabled',
       )
       .eq('id', employeeId)
       .single(),
@@ -529,23 +534,37 @@ export async function loadDocContext(employeeId: string) {
   return { employee, entity, rates, terms: (terms as PositionTerms | null) ?? null, uniform: u ?? null }
 }
 
+// The template wording filled in for one employee (no letterhead).
+export function renderBody(
+  tpl: Pick<DocTemplate, 'body'>,
+  ctx: Awaited<ReturnType<typeof loadDocContext>>,
+  joiningDate?: string,
+) {
+  const data = mergeData({ ...ctx, joiningDate })
+  const { html, missing } = fillTemplate(tpl.body, data)
+  return { body: html, data, missing }
+}
+
+// The full letter. bodyOverride: wording HR edited for this one person
+// (already filled in), used instead of the template.
 export function renderForEmployee(
   tpl: DocTemplate,
   ctx: Awaited<ReturnType<typeof loadDocContext>>,
   signatureDataUrl: string | null,
   joiningDate?: string,
+  bodyOverride?: string,
 ) {
-  const data = mergeData({ ...ctx, joiningDate })
-  const { html: body, missing } = fillTemplate(tpl.body, data)
+  const r = renderBody(tpl, ctx, joiningDate)
+  const body = bodyOverride ?? r.body
   const html = letterHtml({
     entity: ctx.entity,
     title: tpl.title,
     body,
-    date: data.date,
+    date: r.data.date,
     directorSignatureDataUrl: signatureDataUrl,
     employeeName: ctx.employee.full_name,
   })
-  return { html, data, missing }
+  return { html, data: r.data, missing: bodyOverride ? [] : r.missing }
 }
 
 // Opens a signed PDF from the private signed-docs bucket.
@@ -567,16 +586,19 @@ export function useSendDocuments() {
       employeeId,
       templates,
       joiningDate,
+      bodies = {},
     }: {
       employeeId: string
       templates: DocTemplate[]
       joiningDate?: string
+      /** Template id → wording edited for this employee. */
+      bodies?: Record<string, string>
     }) => {
       const ctx = await loadDocContext(employeeId)
       const sig = await directorSignatureDataUrl(ctx.entity)
       const rows = await Promise.all(
         templates.map(async (t) => {
-          const r = renderForEmployee(t, ctx, sig, joiningDate)
+          const r = renderForEmployee(t, ctx, sig, joiningDate, bodies[t.id])
           return {
             content_sha256: await sha256Hex(r.html),
             employee_id: employeeId,
@@ -585,7 +607,7 @@ export function useSendDocuments() {
             title: t.title,
             template_version: t.version,
             rendered_html: r.html,
-            merge_data: r.data,
+            merge_data: bodies[t.id] ? { ...r.data, edited_for_employee: 'yes' } : r.data,
             sign_method: t.sign_method,
           }
         }),

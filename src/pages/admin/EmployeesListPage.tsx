@@ -40,7 +40,9 @@ export default function EmployeesListPage() {
   const [q, setQ] = useState('')
   const [outletFilter, setOutletFilter] = useState<string>('')
   const [inactiveVisible, setInactiveVisible] = useState(false)
-  const [show, setShow] = useState<'' | 'unmapped' | 'no_login' | 'never_used'>('')
+  const [show, setShow] = useState<
+    '' | 'unmapped' | 'no_login' | 'never_used' | 'offer_pending' | 'appointment_pending' | 'warned'
+  >('')
 
   const outletsQ = useQuery<OutletOption[]>({
     queryKey: ['outlets-filter'],
@@ -84,6 +86,36 @@ export default function EmployeesListPage() {
     [usageQ.data],
   )
 
+  // Latest offer / appointment letter per employee, and warnings on record.
+  const lettersQ = useQuery({
+    queryKey: ['employees-letters'],
+    queryFn: async () => {
+      const [req, warn] = await Promise.all([
+        supabase
+          .from('v_sign_requests')
+          .select('employee_id, kind, status, sent_at')
+          .in('kind', ['offer_letter', 'appointment_letter'])
+          .neq('status', 'cancelled')
+          .order('sent_at', { ascending: true }),
+        supabase.from('v_warnings').select('employee_id'),
+      ])
+      if (req.error) throw req.error
+      if (warn.error) throw warn.error
+      const letters = new Map<string, { offer_letter?: string; appointment_letter?: string }>()
+      for (const r of (req.data ?? []) as { employee_id: string; kind: string; status: string }[]) {
+        const m = letters.get(r.employee_id) ?? {}
+        m[r.kind as 'offer_letter' | 'appointment_letter'] = r.status
+        letters.set(r.employee_id, m)
+      }
+      const warnings = new Map<string, number>()
+      for (const w of (warn.data ?? []) as { employee_id: string }[])
+        warnings.set(w.employee_id, (warnings.get(w.employee_id) ?? 0) + 1)
+      return { letters, warnings }
+    },
+  })
+  const letterOf = (id: string, kind: 'offer_letter' | 'appointment_letter') =>
+    lettersQ.data?.letters.get(id)?.[kind]
+
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase()
     return (employeesQ.data ?? []).filter((e) => {
@@ -91,6 +123,9 @@ export default function EmployeesListPage() {
       if (outletFilter && e.outlet_id !== outletFilter) return false
       if (show === 'unmapped' && e.outlet_id) return false
       if (show === 'no_login' && usage.get(e.id)?.has_login !== false) return false
+      if (show === 'offer_pending' && letterOf(e.id, 'offer_letter') === 'signed') return false
+      if (show === 'appointment_pending' && letterOf(e.id, 'appointment_letter') === 'signed') return false
+      if (show === 'warned' && !lettersQ.data?.warnings.get(e.id)) return false
       if (show === 'never_used') {
         const u = usage.get(e.id)
         if (!u || u.last_punch_at) return false
@@ -103,7 +138,9 @@ export default function EmployeesListPage() {
         (e.personal_email ?? '').toLowerCase().includes(needle)
       )
     })
-  }, [employeesQ.data, q, outletFilter, inactiveVisible, show, usage])
+    // letterOf reads lettersQ.data.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [employeesQ.data, q, outletFilter, inactiveVisible, show, usage, lettersQ.data])
 
   return (
     <>
@@ -166,6 +203,9 @@ export default function EmployeesListPage() {
           <option value="unmapped">Unmapped (no outlet)</option>
           <option value="no_login">No app login</option>
           <option value="never_used">Never used the app</option>
+          <option value="offer_pending">Offer letter not signed</option>
+          <option value="appointment_pending">Appointment letter not signed</option>
+          <option value="warned">Has warnings</option>
         </select>
         <label className="flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-xs text-muted-foreground">
           <input
@@ -204,6 +244,7 @@ export default function EmployeesListPage() {
                     <th className="px-4 py-2.5 font-medium">Phone</th>
                     <th className="px-4 py-2.5 font-medium">Email</th>
                     <th className="px-4 py-2.5 font-medium">KYC</th>
+                    <th className="px-4 py-2.5 font-medium">Letters</th>
                     <th className="px-4 py-2.5 font-medium">Status</th>
                     <th className="px-4 py-2.5" />
                   </tr>
@@ -229,6 +270,18 @@ export default function EmployeesListPage() {
                         >
                           {e.kyc_status}
                         </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          <LetterPill label="Offer" status={letterOf(e.id, 'offer_letter')} />
+                          <LetterPill label="Appointment" status={letterOf(e.id, 'appointment_letter')} />
+                          {lettersQ.data?.warnings.get(e.id) ? (
+                            <span className="rounded-md bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+                              ⚠ {lettersQ.data.warnings.get(e.id)} warning
+                              {lettersQ.data.warnings.get(e.id) === 1 ? '' : 's'}
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <span
@@ -265,5 +318,24 @@ export default function EmployeesListPage() {
         </CardContent>
       </Card>
     </>
+  )
+}
+
+// Offer / appointment letter status: not sent, sent (pending), read, signed.
+function LetterPill({ label, status }: { label: string; status?: string }) {
+  const [text, cls] =
+    status === 'signed'
+      ? ['signed', 'bg-primary/10 text-primary']
+      : status === 'viewed'
+        ? ['read, not signed', 'bg-blue-500/10 text-blue-700']
+        : status === 'sent'
+          ? ['pending', 'bg-amber-500/10 text-amber-700']
+          : status === 'declined'
+            ? ['declined', 'bg-destructive/10 text-destructive']
+            : ['not sent', 'bg-muted text-muted-foreground']
+  return (
+    <span className={cn('whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium', cls)}>
+      {label}: {text}
+    </span>
   )
 }
