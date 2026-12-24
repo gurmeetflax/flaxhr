@@ -74,7 +74,7 @@ export default function MyDocumentsPage() {
       {pending.length ? (
         <Card className="mb-4">
           <CardContent className="flex flex-col gap-2 p-4">
-            <CardTitle>To sign ({pending.length})</CardTitle>
+            <CardTitle>To read and sign ({pending.length})</CardTitle>
             {pending.map((d) => (
               <button
                 key={d.id}
@@ -88,7 +88,11 @@ export default function MyDocumentsPage() {
                     <span className="block font-medium">{d.title}</span>
                     <span className="text-xs text-muted-foreground">
                       Sent {format(new Date(d.sent_at), 'd MMM')} ·{' '}
-                      {d.sign_method === 'aadhaar' ? 'Aadhaar eSign' : 'Sign in the app'}
+                      {d.kind === 'warning_letter'
+                        ? 'Read and acknowledge'
+                        : d.sign_method === 'aadhaar'
+                          ? 'Aadhaar eSign'
+                          : 'Sign in the app'}
                     </span>
                   </span>
                 </span>
@@ -158,6 +162,8 @@ function DocumentView({ doc, onBack }: { doc: MyDoc; onBack: () => void }) {
   const [pin, setPin] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const signed = doc.status === 'signed'
+  // A warning letter is acknowledged (received and read), not agreed to.
+  const isWarning = doc.kind === 'warning_letter'
   const aadhaarStarted = !!doc.provider_url
 
   useEffect(() => {
@@ -218,7 +224,7 @@ function DocumentView({ doc, onBack }: { doc: MyDoc; onBack: () => void }) {
 
   const signInApp = async () => {
     if (!me || !user?.email) return
-    if (!agree) return toast.error('Tick the box to confirm you have read and agree.')
+    if (!agree) return toast.error('Tick the box to confirm.')
     if (!name.trim()) return toast.error('Type your full name.')
     if (pad.current?.isEmpty()) return toast.error('Draw your signature.')
     if (!pin) return toast.error('Enter your PIN to confirm it is you.')
@@ -271,7 +277,7 @@ function DocumentView({ doc, onBack }: { doc: MyDoc; onBack: () => void }) {
         },
       })
       if (error) throw error
-      toast.success('Signed — a copy is saved under Documents')
+      toast.success(isWarning ? 'Acknowledged. A copy is saved under Documents.' : 'Signed. A copy is saved under Documents.')
       await refresh()
       onBack()
     } catch (e) {
@@ -288,8 +294,12 @@ function DocumentView({ doc, onBack }: { doc: MyDoc; onBack: () => void }) {
         title={doc.title}
         description={
           signed
-            ? 'Signed'
-            : doc.sign_method === 'aadhaar'
+            ? isWarning
+              ? 'Acknowledged'
+              : 'Signed'
+            : isWarning
+              ? 'Read, then acknowledge below'
+              : doc.sign_method === 'aadhaar'
               ? 'Read, then sign with Aadhaar'
               : 'Read, then sign below'
         }
@@ -337,7 +347,7 @@ function DocumentView({ doc, onBack }: { doc: MyDoc; onBack: () => void }) {
               </>
             ) : (
               <>
-                <CardTitle>Sign</CardTitle>
+                <CardTitle>{isWarning ? 'Acknowledge' : 'Sign'}</CardTitle>
                 <label className="flex items-start gap-2 text-sm">
                   <input
                     type="checkbox"
@@ -345,7 +355,11 @@ function DocumentView({ doc, onBack }: { doc: MyDoc; onBack: () => void }) {
                     checked={agree}
                     onChange={(e) => setAgree(e.target.checked)}
                   />
-                  <span>I have read this document and agree to its terms.</span>
+                  <span>
+                    {isWarning
+                      ? 'I have received and read this letter. (This does not mean I agree with it.)'
+                      : 'I have read this document and agree to its terms.'}
+                  </span>
                 </label>
                 <label className="flex flex-col gap-1 text-sm">
                   Your full name
@@ -364,7 +378,7 @@ function DocumentView({ doc, onBack }: { doc: MyDoc; onBack: () => void }) {
                 </label>
                 <div className="flex flex-wrap gap-2">
                   <Button onClick={signInApp} loading={busy === 'sign'}>
-                    <PenLine className="h-4 w-4" /> Agree & sign
+                    <PenLine className="h-4 w-4" /> {isWarning ? 'Acknowledge' : 'Agree & sign'}
                   </Button>
                   {doc.sign_method === 'aadhaar' ? (
                     <Button variant="ghost" onClick={() => setMode('read')}>

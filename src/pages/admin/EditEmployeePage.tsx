@@ -23,6 +23,7 @@ import { useEmployeeOutlets, useSetEmployeeOutlets } from '@/lib/employeeOutlets
 import EmployeeShiftsCard from './EmployeeShiftsCard'
 import RejoinBox from '@/components/RejoinBox'
 import EmployeeDocumentsCard from './EmployeeDocumentsCard'
+import EmployeeWarningsCard from './EmployeeWarningsCard'
 
 interface Employee {
   id: string
@@ -436,6 +437,7 @@ export default function EditEmployeePage() {
             ) : null}
             {employeeQ.data ? <EmployeeShiftsCard employeeId={employeeQ.data.id} /> : null}
             {employeeQ.data ? <EmployeeDocumentsCard employeeId={employeeQ.data.id} /> : null}
+            {employeeQ.data ? <EmployeeWarningsCard employeeId={employeeQ.data.id} /> : null}
 
             <div className="sm:col-span-2 grid gap-2 rounded-lg border border-border bg-muted/30 p-3">
               <Label>Selfie on punch</Label>
